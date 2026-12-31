@@ -646,6 +646,80 @@ main {
   color: var(--mint-dark);
 }
 
+/* Unpaid bills with Confirm / Edit: Summary > Bills due and the calendar's day list. */
+.expense-split {
+  margin: 10px 4px 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.expense-split .money,
+.bill-row .money {
+  white-space: nowrap;
+}
+
+.bill-list {
+  display: grid;
+  gap: 12px;
+}
+
+.bill-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.bill-list .bill-row + .bill-row {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+
+.expected-list .bill-row {
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--mint-soft);
+}
+
+.bill-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.bill-copy strong {
+  overflow-wrap: anywhere;
+}
+
+.bill-copy small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bill-copy small.overdue {
+  color: var(--pink-text);
+  font-weight: 700;
+}
+
+.bill-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.bill-actions .small-action-button {
+  min-height: 44px;
+}
+
+.expected-list .bill-actions .small-action-button {
+  background: var(--surface);
+}
+
+#recurring-confirm-skip {
+  margin-top: 12px;
+}
+
 .recurring-confirm-due {
   margin: 0 0 12px;
   color: var(--muted);
