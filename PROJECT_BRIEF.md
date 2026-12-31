@@ -1,6 +1,6 @@
 # Finance Tracker Project Brief
 
-Source inspection: 2026-10-31. App/PWA version: v36. This document describes
+Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v42. This document describes
 the checked-in application, without copying personal records, balances, or secrets.
 
 ## 1. Purpose and Development Commands
@@ -103,12 +103,12 @@ rather than stored on each transaction.
 | --- | --- |
 | Ledger | `categories`, `transactions`, `budgets`, `goals`, `paymentMethods`, `creditCards`, `recurringExpenses`, `assets`, `assetUpdatedAt` |
 | Category | Lists under `expense`, `income`, `saving`; `id`, `name`, `icon`, expense default `budget`; income `active` controls archiving |
-| Transaction | `id`, `type` (`expense`, `income`, legacy `saving`), `amount`, `categoryId`, `clusterId`, `paymentMethod`, `note`, `date`, `time`, `createdAt` |
+| Transaction | `id`, `type` (`expense`, `income`, legacy `saving`), `amount`, `categoryId`, `clusterId`, `paymentMethod`, `note`, `date`, `time`, `createdAt`; bill payments add `recurringId`, `recurringMonth` (month settled), and `recurringLinked` when an existing expense was linked |
 | Monthly budget | Map keyed by `YYYY-MM`, each containing `clusters[]` |
 | Budget group | Internal name is cluster: `id`, `name`, `categories` map of category ID to budget amount |
 | Payment method | `id`, `name`; transactions reference the saved method label |
 | Credit card | `id`, `name`, `method` label, `cutoffDay` |
-| Recurring expense | `id`, `name`, `amount`, `clusterId`, `categoryId`, `paymentMethod`, `dueDay`, `note` |
+| Recurring expense | `id`, `name`, `amount`, `clusterId`, `categoryId`, `paymentMethod`, `dueDay`, `note`, `skippedMonths` |
 | Asset | `id`, `date`, `account`, `balance`; array order controls display order |
 | Goal | `id`, `name`, `target`; legacy state retained, no dedicated current goal screen |
 | Feedback | Plain text saved separately from ledger JSON |
@@ -191,9 +191,9 @@ Code-observed limitations, not a full fresh functional audit:
 
 - `normalizePaymentMethods` and `normalizeCreditCards` recreate built-in defaults
   on load, so deleting a default method/card can be undone by a reload.
-- Recurring templates have no start/end month, posting status, or occurrence
-  history. Editing/removing a template can change past projections. Recording
-  the same bill manually can double-count it alongside the expected charge.
+- Recurring templates have no start/end month, so History counts unpaid bills in
+  every month, and editing/removing a template changes past projections.
+  Recording a bill through Add double-counts it until it is linked to the bill.
 - Payment references use names rather than stable IDs; deleting/normalizing
   methods can alter how historical labels are resolved.
 - localStorage is unencrypted, device/browser-specific, and quota-limited;
@@ -210,7 +210,7 @@ Code-observed limitations, not a full fresh functional audit:
 - Calendar v36 constrains columns/tile content on small screens. Long amounts
   can be ellipsized; tap the date for complete details. Verify on actual phones.
 - Currency support is PHP/JPY only; no exchange rates, USD, or TWD yet.
-- Future ideas: recurring confirmation/reminders, animation polish, more device
+- Future ideas: animation polish, more device
   and accessibility testing, and optional native packaging after the PWA settles.
 
 ## 8. Authentication, Secrets, and Network Calls
@@ -226,8 +226,9 @@ server command downloads a development tool from the npm registry on first use.
 
 ## 9. Test Coverage and Verification Gaps
 
-No committed unit/integration/end-to-end suite, test runner, coverage report,
-or CI checks exist. Syntax/JSON/diff checks above are the repeatable checks.
+`npm test` runs `tests/totals.test.js` against the real `app.js` with a stand-in
+page and a fixed date. It covers recurring bills, totals, and card statements.
+There are no browser end-to-end tests, coverage report, or CI checks.
 
 Prior development used temporary headless Chromium/Playwright checks for currency
 isolation, persistence, CSV, both backup formats, and narrow August calendar

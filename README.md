@@ -130,6 +130,10 @@ Each recurring item has:
 
 Recurring items are counted in Summary expenses and budget progress. They also show on the Summary calendar as expected expenses. Summary shows a recurring total with budget-group breakdown when tapped.
 
+When a bill is paid, use **Confirm** (records the expected amount) or **Edit** (change the amount, paid date, or payment method). Both are in **Summary > Bills due**, which lists overdue bills and those due in the next seven days, and in the calendar's day list. Tapping a bill under Recurring Total or Budget > Recurring opens the same sheet. The payment then replaces the expected charge, so do not also enter it through **Add**.
+
+If you already entered the bill through Add, choose that expense under **Already entered this?** so it counts once. **Skip this month** drops the expected charge for one month. A confirmed bill can be changed or undone by tapping it again.
+
 Tap the recurring total to show or hide the breakdown. In Edit mode, tap one recurring item first before editing its fields.
 
 Swipe left/right anywhere on the Summary budget panel or Budget screen to move between budget groups. Swipe left/right anywhere on the calendar panel to change months.
@@ -157,7 +161,6 @@ Go to **Settings**:
 - Confirm each card cutoff day is correct
 - Check whether the Add flow still feels clean with payment method included
 - Review whether History saved/overspent details are useful enough
-- Review whether recurring expected expenses should later become reminders or one-tap actual transactions
 - Later: consider category prediction based on previous notes or merchants
 - Later: consider animation/polish once the workflow is stable
 - Later: consider APK conversion after the PWA feels right
@@ -174,5 +177,6 @@ Files:
 - `manifest.webmanifest` - PWA metadata
 - `service-worker.js` - offline cache/update behavior
 - `icons/` - PWA icons
+- `tests/` - automated checks of the totals; run `npm test` (needs Node.js, no installs)
 
 After code changes, update `service-worker.js` cache name so installed PWAs pick up the new version.

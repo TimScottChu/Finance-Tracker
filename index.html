@@ -8,7 +8,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Finance Tracker</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=41" />
+    <link rel="stylesheet" href="styles.css?v=42" />
   </head>
   <body>
     <div class="app-shell">
@@ -43,7 +43,8 @@
         Changes could not be saved on this device. Export a backup JSON from Settings now.
       </p>
       <div class="app-notice backup-nudge hidden" id="backup-nudge">
-        <p>No backup in the last 7 days. Export a backup JSON from Settings.</p>
+        <p>No backup in the last 7 days.</p>
+        <button type="button" class="small-action-button" id="backup-nudge-export">Back up now</button>
         <button type="button" class="nudge-dismiss" id="backup-nudge-dismiss" aria-label="Dismiss reminder">&times;</button>
       </div>
 
@@ -69,6 +70,15 @@
               </button>
             </article>
           </div>
+
+          <p class="expense-split hidden" id="expense-split"></p>
+
+          <section class="panel hidden" id="bills-due-panel">
+            <div class="section-heading">
+              <h2>Bills due</h2>
+            </div>
+            <div class="bill-list" id="bills-due-list"></div>
+          </section>
 
           <section class="panel" id="summary-budget-panel">
             <div class="section-heading">
@@ -295,7 +305,7 @@
         </section>
 
         <section class="screen" id="settings-screen" aria-labelledby="settings-tab">
-          <p class="app-version">App version v41</p>
+          <p class="app-version">App version v42</p>
           <p class="app-version" id="last-backup">Last backup: never</p>
           <section class="export-grid">
             <button class="export-tile export-wide" id="export-csv" type="button">Export transactions CSV</button>
@@ -403,6 +413,10 @@
         </div>
         <p class="recurring-confirm-due" id="recurring-confirm-due"></p>
         <div class="transaction-edit-grid recurring-confirm-grid">
+          <label class="hidden" id="recurring-confirm-link-row">
+            <span>Already entered this?</span>
+            <select id="recurring-confirm-link"></select>
+          </label>
           <div class="form-control">
             <span>Amount</span>
             <div class="transaction-amount-input" data-calculator-target="recurring-confirm-amount" role="button" tabindex="0" aria-label="Open amount calculator">
@@ -411,8 +425,17 @@
               <button class="calculator-open" type="button" aria-label="Open calculator">=</button>
             </div>
           </div>
+          <label>
+            <span>Paid on</span>
+            <input id="recurring-confirm-date" type="date" required />
+          </label>
+          <label>
+            <span>Payment method</span>
+            <select id="recurring-confirm-method"></select>
+          </label>
         </div>
         <button class="primary-button" id="recurring-confirm-submit" type="submit">Confirm</button>
+        <button class="secondary-button" id="recurring-confirm-skip" type="button">Skip this month</button>
         <button class="delete-transaction-button hidden" id="recurring-confirm-undo" type="button">Undo confirmation</button>
       </form>
     </div>
@@ -465,6 +488,6 @@
       </section>
     </div>
 
-    <script src="app.js?v=41"></script>
+    <script src="app.js?v=42"></script>
   </body>
 </html>
