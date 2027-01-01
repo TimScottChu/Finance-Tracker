@@ -122,6 +122,79 @@ test("bill links and skips survive a backup round trip", () => {
   assert.deepEqual(restored, ["2026-12", ["2027-01"]]);
 });
 
+// A second budget group with its own bill and spending.
+function appWithTwoGroups() {
+  const app = appWithBill();
+  app.run(`
+    state.budgets["2026-12"].clusters.push({ id: "home", name: "Home", categories: { food: 1000, car: 0 } });
+    state.recurringExpenses.push({ ...bill, id: "rent", name: "Rent", clusterId: "home", categoryId: "food" });
+  `);
+  return app;
+}
+
+test("the calendar shows bills from every budget group, whichever is selected", () => {
+  const app = appWithTwoGroups();
+  app.run(`selectedDate = "2026-12-20"; selectedDateDetailsOpen = true; render();`);
+  assert.match(app.get(`els.calendarGrid.innerHTML`), /6,000/);
+  const day = app.get(`els.selectedDateList.innerHTML`);
+  assert.match(day, /Electricity/);
+  assert.match(day, /Rent/);
+});
+
+test("Summary lists the three categories closest to their limit across groups", () => {
+  const app = appWithTwoGroups();
+  app.run(`
+    const first = bill.clusterId;
+    addExpense({ clusterId: "home", categoryId: "food", amount: 1200 }); // 120%
+    addExpense({ clusterId: "home", categoryId: "car", amount: 9999 });  // no limit set
+    addExpense({ clusterId: first, categoryId: "car", amount: 2700 });   // 90% of 3,000
+    addExpense({ clusterId: first, categoryId: "food", amount: 5000 });  // 50% of 10,000
+    addExpense({ clusterId: first, categoryId: "grocery", amount: 1200 }); // 10% of 12,000
+  `);
+  assert.deepEqual(
+    app.get(`getClosestToLimit("2026-12").map((row) => [row.cluster.id === "home", row.categoryId])`),
+    [[true, "food"], [false, "car"], [false, "food"]]
+  );
+});
+
+test("left to spend covers every group and turns into over budget", () => {
+  const app = appWithTwoGroups();
+  const budgeted = app.get(`getMonthLeft("2026-12").budgeted`);
+  app.run(`addExpense({ amount: ${budgeted} + 500 }); render();`);
+  assert.equal(app.get(`getMonthLeft("2026-12").left`), -500);
+  assert.equal(app.get(`els.homeLeftLabel.textContent`), "Over budget");
+  assert.match(app.get(`els.homeLeft.innerHTML`), /₱500\.00/);
+});
+
+test("Undo takes back a confirmed bill and only works once", () => {
+  const app = appWithBill();
+  app.run(`addExpense(); confirmRecurringAsExpected("power", "2026-12");`);
+  assert.equal(app.get(`state.transactions.length`), 2);
+  app.run(`runUndo(); runUndo();`);
+  assert.deepEqual(app.get(`state.transactions.map((t) => t.recurringId || "manual")`), ["manual"]);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 3000);
+});
+
+test("Undo puts a skipped bill back to skipped", () => {
+  const app = appWithBill({}, { skippedMonths: ["2026-12"] });
+  app.run(`openRecurringConfirm("power"); submit();`);
+  assert.equal(app.get(`monthTotal("2026-12")`), 3000);
+  app.run(`runUndo();`);
+  assert.deepEqual(app.get(`[state.transactions.length, bill.skippedMonths]`), [0, ["2026-12"]]);
+});
+
+test("switching currency cancels a pending Undo", () => {
+  const app = appWithBill();
+  app.run(`confirmRecurringAsExpected("power", "2026-12"); changeCurrency("JPY"); runUndo(); changeCurrency("PHP");`);
+  assert.equal(app.get(`state.transactions.length`), 1);
+});
+
+test("the credit card line adds up every card", () => {
+  const app = appWithBill();
+  app.run(`addExpense({ amount: 1000, paymentMethod: "Credit Card - BPI" }); addExpense({ amount: 250, paymentMethod: "Credit Card - Metro" }); addExpense(); render();`);
+  assert.match(app.get(`els.summaryCardsTotal.innerHTML`), /₱1,250\.00/);
+});
+
 test("starter assets carry no balances", () => {
   const app = loadApp();
   assert.ok(app.get(`DEFAULT_ASSETS.every((asset) => asset.balance === 0)`));

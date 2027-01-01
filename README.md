@@ -34,7 +34,7 @@ CSV exports cover the selected currency and include a Currency column. A JSON ba
 
 ## Main Features
 
-- Summary dashboard with income, expenses, budget bars, recurring totals, calendar, and selected-date transactions
+- Summary dashboard with income, expenses, left to spend, calendar with selected-date transactions, budgets closest to their limit, and recurring totals
 - Quick Add flow for expenses and income
 - Budget groups with category budgets
 - Budget bars that show spent progress, remaining amount, and tap-to-view category transactions
@@ -132,11 +132,11 @@ Recurring items show on the Summary calendar as expected bills. They are not cou
 
 When a bill is paid, use **Confirm** (records the expected amount) or **Edit** (change the amount, paid date, or payment method). Both are in the calendar: tap the day the bill is due. Tapping a bill under Summary > Recurring bills or Budget > Recurring opens the same sheet. The payment is then counted, so do not also enter it through **Add**.
 
-If you already entered the bill through Add, choose that expense under **Already entered this?** so it counts once. **Skip this month** drops the expected charge for one month. A confirmed bill can be changed or undone by tapping it again.
+If you already entered the bill through Add, choose that expense under **Already entered this?** so it counts once. **Skip this month** drops the expected charge for one month. After confirming, tap **Undo** in the message at the bottom within eight seconds to take it back. Later, a confirmed bill can be changed or undone by tapping it again.
 
 Tap the recurring total to show or hide the breakdown. In Edit mode, tap one recurring item first before editing its fields.
 
-Swipe left/right anywhere on the Summary budget panel or Budget screen to move between budget groups. Swipe left/right anywhere on the calendar panel to change months.
+Swipe left/right anywhere on the Budget screen to move between budget groups. Summary covers all groups: its calendar shows every group, and **Closest to limit** lists the three categories that have used the most of their budget. Swipe left/right anywhere on the calendar panel to change months.
 
 ### Track Assets
 

@@ -63,6 +63,8 @@ function loadApp({ today = "2026-12-15", storage = {} } = {}) {
     structuredClone,
     confirm: () => true,
     alert() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
     console
   });
   vm.runInContext(

@@ -1,6 +1,6 @@
 # Finance Tracker Project Brief
 
-Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v43. This document describes
+Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v44. This document describes
 the checked-in application, without copying personal records, balances, or secrets.
 
 ## 1. Purpose and Development Commands
@@ -143,7 +143,7 @@ Exports/imports:
 - Summary income/expense privacy toggles and asset visibility toggle.
 - Monthly budget groups and editable categories/budget amounts.
 - Spending bars, remaining/overspent values, category totals and transaction detail.
-- Group/category-filtered calendar with daily spending and expected recurring bills.
+- Calendar across all budget groups with daily spending and expected recurring bills.
 - Tap-to-open/close date details and swipe month/group navigation.
 - Year history with monthly totals and saved/overspent category breakdowns.
 - Recurring subscriptions/payables assigned to group, category, payment method,
