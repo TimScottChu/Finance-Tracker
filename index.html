@@ -8,7 +8,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Finance Tracker</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=42" />
+    <link rel="stylesheet" href="styles.css?v=43" />
   </head>
   <body>
     <div class="app-shell">
@@ -71,15 +71,6 @@
             </article>
           </div>
 
-          <p class="expense-split hidden" id="expense-split"></p>
-
-          <section class="panel hidden" id="bills-due-panel">
-            <div class="section-heading">
-              <h2>Bills due</h2>
-            </div>
-            <div class="bill-list" id="bills-due-list"></div>
-          </section>
-
           <section class="panel" id="summary-budget-panel">
             <div class="section-heading">
               <h2>Budget</h2>
@@ -97,7 +88,7 @@
 
           <section class="panel">
             <button class="recurring-summary summary-total-line" id="summary-recurring-toggle" type="button" aria-label="Show recurring bills">
-              <strong>Recurring Total</strong>
+              <strong>Recurring bills</strong>
               <strong id="summary-recurring-total">PHP 0.00</strong>
             </button>
             <div class="recurring-list hidden" id="summary-recurring-list"></div>
@@ -305,7 +296,7 @@
         </section>
 
         <section class="screen" id="settings-screen" aria-labelledby="settings-tab">
-          <p class="app-version">App version v42</p>
+          <p class="app-version">App version v43</p>
           <p class="app-version" id="last-backup">Last backup: never</p>
           <section class="export-grid">
             <button class="export-tile export-wide" id="export-csv" type="button">Export transactions CSV</button>
@@ -488,6 +479,6 @@
       </section>
     </div>
 
-    <script src="app.js?v=42"></script>
+    <script src="app.js?v=43"></script>
   </body>
 </html>

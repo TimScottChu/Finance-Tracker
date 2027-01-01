@@ -11,7 +11,7 @@ function appWithBill(options, bill = {}) {
       clusterId: getActiveCluster(state.budgets[currentMonth]).id, categoryId: "bills", paymentMethod: "Cash", dueDay: 20,
       ...${JSON.stringify(bill)} }]);
     var bill = state.recurringExpenses[0];
-    var monthTotal = (key) => getMonthTotals(key).expense + getRecurringMonthTotal(key);
+    var monthTotal = (key) => getMonthTotals(key).expense;
     var submit = () => saveRecurringConfirm({ preventDefault() {} });
     var addExpense = (over) => { const t = { id: crypto.randomUUID(), type: "expense", amount: 3250, categoryId: "bills",
       clusterId: bill.clusterId, paymentMethod: "Cash", note: "Electricity", date: "2026-12-18", time: "09:00", ...over };
@@ -20,19 +20,24 @@ function appWithBill(options, bill = {}) {
   return app;
 }
 
-test("an unpaid bill counts at its expected amount", () => {
+test("an unpaid bill is expected but not counted anywhere", () => {
   const app = appWithBill();
-  assert.equal(app.get(`monthTotal("2026-12")`), 3000);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 3000);
+  assert.equal(app.get(`monthTotal("2026-12")`), 0);
+  assert.equal(app.get(`getClusterTotals("2026-12", getActiveCluster(state.budgets["2026-12"])).spent`), 0);
+  app.run(`render(); renderHistory();`);
+  for (const el of ["homeExpenses", "historySpent"]) assert.match(app.get(`els.${el}.innerHTML`), /₱0\.00/);
 });
 
-test("confirming with the actual amount replaces the expected amount everywhere", () => {
+test("confirming with the actual amount counts it everywhere", () => {
   const app = appWithBill();
   app.run(`openRecurringConfirm("power"); els.recurringConfirmAmount.value = "3,250.00"; submit();`);
   assert.equal(app.get(`monthTotal("2026-12")`), 3250);
-  assert.equal(app.get(`getCategorySpent("2026-12", "bills", bill.clusterId, { includeRecurring: true })`), 3250);
+  assert.equal(app.get(`getCategorySpent("2026-12", "bills", bill.clusterId)`), 3250);
   assert.equal(app.get(`getClusterTotals("2026-12", getActiveCluster(state.budgets["2026-12"])).spent`), 3250);
   assert.equal(app.get(`getRecurringExpensesForDate("2026-12-20").length`), 0);
-  assert.equal(app.get(`monthTotal("2027-01")`), 3000);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 0);
+  assert.equal(app.get(`getRecurringMonthTotal("2027-01")`), 3000);
 });
 
 test("one-tap confirm records the expected amount once, even if tapped twice", () => {
@@ -49,13 +54,15 @@ test("editing a confirmed bill changes the same payment", () => {
   assert.equal(app.get(`monthTotal("2026-12")`), 2900);
 });
 
-test("linking an expense already entered removes the double count", () => {
+test("linking an expense already entered settles the bill without a second payment", () => {
   const app = appWithBill();
-  app.run(`var manual = addExpense(); `);
-  assert.equal(app.get(`monthTotal("2026-12")`), 6250);
+  app.run(`var manual = addExpense();`);
+  assert.equal(app.get(`monthTotal("2026-12")`), 3250);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 3000);
   app.run(`openRecurringConfirm("power"); els.recurringConfirmLink.value = manual.id; fillRecurringConfirmFields(); submit();`);
   assert.equal(app.get(`state.transactions.length`), 1);
   assert.equal(app.get(`monthTotal("2026-12")`), 3250);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 0);
 });
 
 test("undo keeps an expense the user entered but removes one the app created", () => {
@@ -63,17 +70,18 @@ test("undo keeps an expense the user entered but removes one the app created", (
   app.run(`var manual = addExpense(); openRecurringConfirm("power"); els.recurringConfirmLink.value = manual.id; fillRecurringConfirmFields(); submit();
     openRecurringConfirm("power"); undoRecurringConfirm();`);
   assert.equal(app.get(`state.transactions.length`), 1);
-  assert.equal(app.get(`monthTotal("2026-12")`), 6250);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 3000);
   app.run(`state.transactions = []; els.recurringConfirmLink.value = ""; confirmRecurringAsExpected("power", "2026-12"); openRecurringConfirm("power"); undoRecurringConfirm();`);
   assert.equal(app.get(`state.transactions.length`), 0);
-  assert.equal(app.get(`monthTotal("2026-12")`), 3000);
+  assert.equal(app.get(`monthTotal("2026-12")`), 0);
 });
 
 test("paying in the next month does not bring the expected bill back", () => {
   const app = appWithBill();
   app.run(`openRecurringConfirm("power"); els.recurringConfirmDate.value = "2027-01-02"; submit();`);
-  assert.equal(app.get(`monthTotal("2026-12")`), 0);
-  assert.equal(app.get(`monthTotal("2027-01")`), 6000, "December's payment plus January's own bill");
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 0);
+  assert.equal(app.get(`monthTotal("2027-01")`), 3000);
+  assert.equal(app.get(`getRecurringMonthTotal("2027-01")`), 3000, "January's own bill is still expected");
 });
 
 test("moving the date of a payment saved by v41 keeps it tied to its month", () => {
@@ -81,7 +89,7 @@ test("moving the date of a payment saved by v41 keeps it tied to its month", () 
   app.run(`var old = addExpense({ recurringId: "power" });`);
   assert.equal(app.get(`monthTotal("2026-12")`), 3250);
   app.run(`openTransactionModal(old.id); els.editTransactionDate.value = "2027-01-02"; saveEditedTransaction({ preventDefault() {} });`);
-  assert.equal(app.get(`monthTotal("2026-12")`), 0);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12")`), 0);
   assert.equal(app.get(`old.recurringMonth`), "2026-12");
 });
 
@@ -93,27 +101,11 @@ test("skipping drops the bill for that month only and survives a reload", () => 
   assert.equal(reloaded.get(`getRecurringMonthTotal("2027-01")`), 3000);
 });
 
-test("bills due lists overdue bills and the next seven days", () => {
-  const due = (today, bill) => appWithBill({ today }, bill).get(`getBillsDue().map((b) => [b.dueDate, b.overdue])`);
-  assert.deepEqual(due("2026-12-12"), []);
-  assert.deepEqual(due("2026-12-13"), [["2026-12-20", false]]);
-  assert.deepEqual(due("2026-12-21"), [["2026-12-20", true]]);
-  assert.deepEqual(due("2026-12-30", { dueDay: 3 }), [["2026-12-03", true], ["2027-01-03", false]]);
-});
-
-test("last month's unpaid bills stay due only once bills are being confirmed", () => {
-  const app = appWithBill({ today: "2027-01-02" });
-  assert.deepEqual(app.get(`getBillsDue().map((b) => b.dueDate)`), []);
-  app.run(`addExpense({ recurringId: "other", recurringMonth: "2026-12" });`);
-  assert.deepEqual(app.get(`getBillsDue().map((b) => b.dueDate)`), ["2026-12-20"]);
-  app.run(`bill.id = "recurring-" + new Date(2027, 0, 1).getTime();`);
-  assert.deepEqual(app.get(`getBillsDue().map((b) => b.dueDate)`), [], "a bill added in January was not due in December");
-});
-
-test("card statements count a bill once, before and after confirming", () => {
+test("card statements list an expected bill but count it only once confirmed", () => {
   const app = appWithBill({}, { paymentMethod: "Credit Card - BPI" });
-  const total = () => app.get(`getCreditCardTransactions("bpi", "2026-12").reduce((sum, item) => sum + item.amount, 0)`);
-  assert.equal(total(), 3000);
+  const total = () => app.get(`sumCardCharges(getCreditCardTransactions("bpi", "2026-12"))`);
+  assert.equal(total(), 0);
+  assert.equal(app.get(`getCreditCardTransactions("bpi", "2026-12").length`), 1);
   app.run(`openRecurringConfirm("power"); els.recurringConfirmAmount.value = "3250"; els.recurringConfirmMethod.value = "Credit Card - BPI"; submit();`);
   assert.equal(total(), 3250);
 });
