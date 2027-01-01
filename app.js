@@ -6,6 +6,7 @@ const META_STORAGE_KEY = "php-finance-tracker-meta-v1";
 const PRE_IMPORT_STORAGE_KEY = "php-finance-tracker-pre-import-v1";
 const BACKUP_NUDGE_DAYS = 7;
 const UNDO_TOAST_MS = 8000;
+const RECENT_ENTRY_COUNT = 6;
 const PRE_MERGE_STORAGE_KEY = "php-finance-tracker-pre-merge-v1";
 const JPY_CATEGORY_MERGES = [
   { from: "grocery", to: "groceries", name: "Groceries" },
@@ -127,6 +128,8 @@ const els = {
   entryClusterRow: document.querySelector("#entry-cluster-row"),
   entryCluster: document.querySelector("#entry-cluster"),
   entryPaymentRow: document.querySelector("#entry-payment-row"),
+  recentEntries: document.querySelector("#recent-entries"),
+  recentEntryList: document.querySelector("#recent-entry-list"),
   entryPaymentMethod: document.querySelector("#entry-payment-method"),
   categoryChips: document.querySelector("#category-chips"),
   typeButtons: document.querySelectorAll("#transaction-form [data-type]"),
@@ -212,8 +215,6 @@ const els = {
   budgetClusterPrev: document.querySelector("#budget-cluster-prev"),
   budgetClusterNext: document.querySelector("#budget-cluster-next"),
   budgetClusterName: document.querySelector("#budget-cluster-name"),
-  budgetClusterSpent: document.querySelector("#budget-cluster-spent"),
-  budgetClusterRemaining: document.querySelector("#budget-cluster-remaining"),
   budgetMonthLabel: document.querySelector("#budget-month-label"),
   budgetMonthLeft: document.querySelector("#budget-month-left"),
   budgetMonthProgress: document.querySelector("#budget-month-progress"),
@@ -291,6 +292,7 @@ function bindEvents() {
     showScreen("budget-screen");
     window.scrollTo(0, 0);
   });
+  els.homeLeftLabel.addEventListener("click", () => changeCluster(1));
   els.budgetClusterPrev.addEventListener("click", () => changeCluster(-1));
   els.budgetClusterNext.addEventListener("click", () => changeCluster(1));
   els.summaryRecurringToggle.addEventListener("click", () => {
@@ -437,6 +439,10 @@ function bindEvents() {
     selectedEntryClusterId = els.entryCluster.value;
     selectedCategory = getEntryCategories()[0]?.id || "";
     renderEntry();
+  });
+  els.recentEntryList.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-recent-entry]");
+    if (button) fillFromRecentEntry(button.dataset.recentEntry);
   });
   els.entryPaymentMethod.addEventListener("change", () => {
     selectedPaymentMethod = els.entryPaymentMethod.value;
@@ -623,10 +629,7 @@ function renderHome() {
   const totals = getMonthTotals(currentMonth);
   els.homeIncome.innerHTML = moneyHtml(totals.income);
   els.homeExpenses.innerHTML = moneyHtml(totals.expense);
-  const { budgeted, left } = getMonthLeft(currentMonth);
-  els.homeLeftLabel.textContent = budgeted > 0 && left < 0 ? "Over budget" : "Left to spend";
-  els.homeLeft.innerHTML = budgeted > 0 ? moneyHtml(Math.abs(left)) : "No budget";
-  els.homeLeft.className = budgeted > 0 && left < 0 ? "amount-negative" : "";
+  renderHomeLeft();
   renderHomeBudgetBars();
   renderSummaryRecurring();
   renderPaymentMethodTotals();
@@ -636,6 +639,21 @@ function renderHome() {
 }
 
 // The capped categories closest to (or over) their limit, across every budget group.
+// Left to spend is a subtotal for the active budget group; tapping it moves to the next group.
+function renderHomeLeft() {
+  const clusters = getBudgetClusters(state.budgets[currentMonth]);
+  const cluster = getActiveCluster(state.budgets[currentMonth]);
+  const { budgeted, remaining } = getClusterTotals(currentMonth, cluster);
+  const isOver = budgeted > 0 && remaining < 0;
+  const hasGroups = clusters.length > 1;
+  els.homeLeftLabel.disabled = !hasGroups;
+  els.homeLeftLabel.innerHTML = hasGroups
+    ? `<span class="group-switch-name">${escapeHtml(cluster.name)}</span> ${isOver ? "over" : "left"} &rsaquo;`
+    : isOver ? "Over budget" : "Left to spend";
+  els.homeLeft.innerHTML = budgeted > 0 ? moneyHtml(Math.abs(remaining)) : "No budget";
+  els.homeLeft.className = isOver ? "amount-negative" : "";
+}
+
 function getClosestToLimit(monthKey, count = 3) {
   return getBudgetClusters(state.budgets[monthKey])
     .flatMap((cluster) =>
@@ -1084,6 +1102,7 @@ function renderEntry() {
   els.typeButtons.forEach((button) => button.classList.toggle("active", button.dataset.type === entryType));
   els.amountPrefix.textContent = `${entryType === "expense" ? "-" : "+"}${activeCurrency === "JPY" ? "¥" : "₱"}`;
   els.amountPrefix.parentElement.style.color = entryType === "expense" ? "var(--pink)" : "var(--mint-dark)";
+  renderRecentEntries();
   renderEntryClusterSelector();
   populatePaymentMethods(els.entryPaymentMethod, els.entryPaymentRow, entryType === "expense", selectedPaymentMethod);
   const categories = getEntryCategories();
@@ -1106,6 +1125,57 @@ function renderEntry() {
   });
 }
 
+// The latest different entries of this type that can still be entered this month.
+// Bill payments are left out: those are confirmed from the calendar, not added again.
+function getRecentEntries(type, count = RECENT_ENTRY_COUNT) {
+  const clusters = getBudgetClusters(state.budgets[currentMonth]);
+  const canEnter = (item) =>
+    type === "expense"
+      ? getClusterCategoryIds(clusters.find((cluster) => cluster.id === getTransactionClusterId(item))).includes(item.categoryId) && findCategory("expense", item.categoryId)
+      : findCategory(type, item.categoryId) && findCategory(type, item.categoryId).active !== false;
+  const seen = new Set();
+  return state.transactions
+    .filter((item) => item.type === type && !item.recurringId && item.amount > 0 && canEnter(item))
+    .sort((a, b) => `${b.date}T${b.time}`.localeCompare(`${a.date}T${a.time}`))
+    .filter((item) => {
+      const key = [(item.note || "").toLowerCase(), item.categoryId, type === "expense" ? getTransactionClusterId(item) : ""].join("|");
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, count);
+}
+
+function renderRecentEntries() {
+  const entries = getRecentEntries(entryType);
+  els.recentEntries.classList.toggle("hidden", !entries.length);
+  els.recentEntryList.innerHTML = entries
+    .map(
+      (item) => `
+        <button type="button" data-recent-entry="${escapeAttribute(item.id)}">
+          <strong>${escapeHtml(item.note || findCategory(item.type, item.categoryId).name)}</strong>
+          <small>${moneyHtml(item.amount)}</small>
+        </button>
+      `
+    )
+    .join("");
+}
+
+// Copies everything except the date and time; nothing is saved until the user taps Save.
+function fillFromRecentEntry(transactionId) {
+  const item = state.transactions.find((transaction) => transaction.id === transactionId);
+  if (!item) return;
+  entryType = item.type;
+  selectedCategory = item.categoryId;
+  if (item.type === "expense") {
+    selectedEntryClusterId = getTransactionClusterId(item);
+    selectedPaymentMethod = getPaymentMethods().includes(item.paymentMethod) ? item.paymentMethod : getFallbackPaymentMethod();
+  }
+  els.amount.value = formatInputMoney(item.amount);
+  els.note.value = item.note || "";
+  renderEntry();
+}
+
 function renderEntryClusterSelector() {
   const isExpense = entryType === "expense";
   els.entryClusterRow.classList.toggle("hidden", !isExpense);
@@ -1124,7 +1194,7 @@ function populatePaymentMethods(select, row, visible, selected = getFallbackPaym
   if (!visible) return;
   const methods = getPaymentMethods();
   const active = methods.includes(selected) ? selected : getFallbackPaymentMethod();
-  select.innerHTML = methods.map((method) => `<option value="${escapeAttribute(method)}" ${method === active ? "selected" : ""}>${escapeHtml(method)}</option>`).join("");
+  select.innerHTML = methods.map((method) => `<option value="${escapeAttribute(method)}" ${method === active ? "selected" : ""}>${escapeHtml(method.replace(/^Credit Card - /, "Card - "))}</option>`).join("");
 }
 
 function getEntryCategories() {
@@ -1410,32 +1480,22 @@ function renderPerDay(left, caps) {
       : `${moneyHtml(info.perDay)} / day for ${info.days} day${info.days === 1 ? "" : "s"}`;
 }
 
-function getMonthLeft(monthKey) {
-  const budgeted = sumBudgetClusters(state.budgets[monthKey]);
-  const spent = getMonthTotals(monthKey).expense;
-  return { budgeted, spent, left: budgeted - spent };
-}
-
 function renderBudget() {
   const budget = state.budgets[currentMonth];
-  const { budgeted: monthBudgeted, spent: monthSpent, left: monthLeft } = getMonthLeft(currentMonth);
-  const monthExpected = getRecurringMonthTotal(currentMonth);
-  const monthPercent = monthBudgeted > 0 ? Math.round((monthSpent / monthBudgeted) * 100) : monthSpent > 0 ? 100 : 0;
-  els.budgetMonthLabel.textContent = `Left to spend in ${monthLong(currentMonth)}`;
-  els.budgetMonthLeft.innerHTML = moneyHtml(monthLeft);
-  els.budgetMonthLeft.className = monthLeft < 0 ? "amount-negative" : "";
-  els.budgetMonthProgress.className = `progress-fill ${getBudgetStatusClass(monthPercent)}`;
-  els.budgetMonthProgress.style.setProperty("--width", `${Math.min(100, Math.max(0, monthPercent))}%`);
-  renderPerDay(monthLeft, monthBudgeted);
-  els.budgetMonthSpent.innerHTML = `Spent ${moneyHtml(monthSpent)} of ${moneyHtml(monthBudgeted)}${
-    monthExpected ? `<br />Bills not yet confirmed ${moneyHtml(monthExpected)}` : ""
-  }`;
   const cluster = getActiveCluster(budget);
-  const clusterTotals = getClusterTotals(currentMonth, cluster);
+  const { budgeted, spent: groupSpent, remaining: groupLeft } = getClusterTotals(currentMonth, cluster);
+  const expected = getRecurringMonthTotal(currentMonth, cluster.id);
+  const groupPercent = budgeted > 0 ? Math.round((groupSpent / budgeted) * 100) : groupSpent > 0 ? 100 : 0;
   els.budgetClusterName.textContent = cluster.name;
-  els.budgetClusterSpent.innerHTML = `Spent ${moneyHtml(clusterTotals.spent)}`;
-  els.budgetClusterRemaining.innerHTML = `${clusterTotals.remaining < 0 ? "Over" : "Remaining"} ${moneyHtml(Math.abs(clusterTotals.remaining))}`;
-  els.budgetClusterRemaining.className = clusterTotals.remaining < 0 ? "amount-negative" : "";
+  els.budgetMonthLabel.textContent = `Left to spend in ${monthLong(currentMonth)}`;
+  els.budgetMonthLeft.innerHTML = moneyHtml(groupLeft);
+  els.budgetMonthLeft.className = groupLeft < 0 ? "amount-negative" : "";
+  els.budgetMonthProgress.className = `progress-fill ${getBudgetStatusClass(groupPercent)}`;
+  els.budgetMonthProgress.style.setProperty("--width", `${Math.min(100, Math.max(0, groupPercent))}%`);
+  renderPerDay(groupLeft, budgeted);
+  els.budgetMonthSpent.innerHTML = `Spent ${moneyHtml(groupSpent)} of ${moneyHtml(budgeted)}${
+    expected ? `<br />Bills not yet confirmed ${moneyHtml(expected)}` : ""
+  }`;
   els.toggleCategoryEdit.textContent = categoryEditMode ? "Done" : "Edit categories";
   els.clusterActions.classList.toggle("hidden", !categoryEditMode);
   els.budgetList.innerHTML = getClusterCategoryIds(cluster)
@@ -2834,8 +2894,9 @@ function getExpectedRecurringExpenses(monthKey) {
   return state.recurringExpenses.filter((item) => !isRecurringSkipped(item, monthKey) && !getRecurringPayment(item, monthKey));
 }
 
-function getRecurringMonthTotal(monthKey) {
+function getRecurringMonthTotal(monthKey, clusterId = "") {
   return getExpectedRecurringExpenses(monthKey)
+    .filter((item) => !clusterId || item.clusterId === clusterId)
     .reduce((sum, item) => sum + item.amount, 0);
 }
 

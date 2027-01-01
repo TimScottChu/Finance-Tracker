@@ -157,13 +157,27 @@ test("Summary lists the three categories closest to their limit across groups", 
   );
 });
 
-test("left to spend covers every group and turns into over budget", () => {
+test("left to spend is a subtotal for the active group", () => {
   const app = appWithTwoGroups();
-  const budgeted = app.get(`getMonthLeft("2026-12").budgeted`);
-  app.run(`addExpense({ amount: ${budgeted} + 500 }); render();`);
-  assert.equal(app.get(`getMonthLeft("2026-12").left`), -500);
-  assert.equal(app.get(`els.homeLeftLabel.textContent`), "Over budget");
+  app.run(`
+    var groups = state.budgets["2026-12"].clusters;
+    var totals = (i) => getClusterTotals("2026-12", groups[i]);
+    var before = [totals(0).remaining, totals(1).remaining];
+    addExpense({ clusterId: groups[0].id, categoryId: "food", amount: totals(0).budgeted + 500 });
+    render();
+  `);
+  assert.equal(app.get(`totals(0).remaining`), -500);
+  assert.equal(app.get(`totals(1).remaining === before[1]`), true);
+  assert.match(app.get(`els.homeLeftLabel.innerHTML`), /over/);
   assert.match(app.get(`els.homeLeft.innerHTML`), /₱500\.00/);
+  app.run(`changeCluster(1);`);
+  assert.equal(app.get(`els.homeLeft.innerHTML === moneyHtml(before[1]) && els.budgetMonthLeft.innerHTML === moneyHtml(before[1])`), true);
+});
+
+test("unconfirmed bills are listed under their own group", () => {
+  const app = appWithBill();
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12", bill.clusterId)`), 3000);
+  assert.equal(app.get(`getRecurringMonthTotal("2026-12", "other")`), 0);
 });
 
 test("Undo takes back a confirmed bill and only works once", () => {
@@ -193,6 +207,33 @@ test("the credit card line adds up every card", () => {
   const app = appWithBill();
   app.run(`addExpense({ amount: 1000, paymentMethod: "Credit Card - BPI" }); addExpense({ amount: 250, paymentMethod: "Credit Card - Metro" }); addExpense(); render();`);
   assert.match(app.get(`els.summaryCardsTotal.innerHTML`), /₱1,250\.00/);
+});
+
+test("recent entries are the latest different ones, without bills", () => {
+  const app = appWithBill();
+  app.run(`
+    addExpense({ note: "Lunch", categoryId: "food", amount: 300, date: "2026-12-01" });
+    addExpense({ note: "Lunch", categoryId: "food", amount: 350, date: "2026-12-10" });
+    addExpense({ note: "Gas", categoryId: "car", amount: 1200, date: "2026-12-05" });
+    addExpense({ note: "Gone", categoryId: "removed", date: "2026-12-12" });
+    addExpense({ note: "Other Group", clusterId: "removed", date: "2026-12-12" });
+    confirmRecurringAsExpected("power", "2026-12");
+  `);
+  assert.deepEqual(app.get(`getRecentEntries("expense").map((t) => [t.note, t.amount])`), [["Lunch", 350], ["Gas", 1200]]);
+  assert.deepEqual(app.get(`getRecentEntries("income")`), []);
+});
+
+test("a recent entry fills the form, keeps today's date and saves only on Save", () => {
+  const app = appWithBill();
+  app.run(`
+    var gas = addExpense({ note: "Gas", categoryId: "car", amount: 1200, paymentMethod: "Credit Card - BPI", date: "2026-12-05" });
+    fillFromRecentEntry(gas.id);
+  `);
+  assert.equal(app.get(`state.transactions.length`), 1);
+  app.run(`saveTransaction();`);
+  assert.deepEqual(app.get(`(({ note, categoryId, amount, paymentMethod, date, clusterId }) => [note, categoryId, amount, paymentMethod, date, clusterId === bill.clusterId])(state.transactions[1])`), [
+    "Gas", "car", 1200, "Credit Card - BPI", "2026-12-15", true
+  ]);
 });
 
 test("starter assets carry no balances", () => {
