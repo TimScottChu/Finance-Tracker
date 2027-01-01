@@ -8,7 +8,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Finance Tracker</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=43" />
+    <link rel="stylesheet" href="styles.css?v=44" />
   </head>
   <body>
     <div class="app-shell">
@@ -50,6 +50,15 @@
 
       <main>
         <section class="screen active" id="summary-screen" aria-labelledby="summary-tab">
+          <div class="month-bar">
+            <div class="calendar-controls">
+              <button class="calendar-nav" id="month-prev" type="button" aria-label="Previous month">&lt;</button>
+              <h2 id="month-label"></h2>
+              <button class="calendar-nav" id="month-next" type="button" aria-label="Next month">&gt;</button>
+            </div>
+            <button class="text-button" id="open-history" type="button">History</button>
+          </div>
+
           <div class="metric-grid">
             <article>
               <div class="metric-heading">
@@ -64,52 +73,14 @@
               <strong id="home-expenses">PHP 0.00</strong>
             </article>
             <article>
-              <button class="metric-button" id="open-history" type="button">
-                <span>History</span>
-                <strong>View year</strong>
-              </button>
+              <div class="metric-heading">
+                <span id="home-left-label">Left to spend</span>
+              </div>
+              <strong id="home-left">PHP 0.00</strong>
             </article>
           </div>
 
-          <section class="panel" id="summary-budget-panel">
-            <div class="section-heading">
-              <h2>Budget</h2>
-              <div class="calendar-controls">
-                <button class="calendar-nav" id="summary-cluster-prev" type="button" aria-label="Previous budget group">&lt;</button>
-                <button class="calendar-month-button" id="summary-cluster-name" type="button"></button>
-                <button class="calendar-nav" id="summary-cluster-next" type="button" aria-label="Next budget group">&gt;</button>
-              </div>
-            </div>
-            <div class="budget-cluster-summary">
-              <span id="summary-cluster-spent">Spent PHP 0.00</span>
-            </div>
-            <div class="home-budget-bars" id="home-budget-bars"></div>
-          </section>
-
-          <section class="panel">
-            <button class="recurring-summary summary-total-line" id="summary-recurring-toggle" type="button" aria-label="Show recurring bills">
-              <strong>Recurring bills</strong>
-              <strong id="summary-recurring-total">PHP 0.00</strong>
-            </button>
-            <div class="recurring-list hidden" id="summary-recurring-list"></div>
-          </section>
-
-          <section class="panel">
-            <div class="section-heading">
-              <h2>Credit cards</h2>
-            </div>
-            <div class="payment-method-list" id="payment-method-list"></div>
-          </section>
-
-          <section class="panel" id="calendar-panel">
-            <div class="section-heading">
-              <h2>Calendar view</h2>
-              <div class="calendar-controls">
-                <button class="calendar-nav" id="month-prev" type="button" aria-label="Previous month">&lt;</button>
-                <button class="calendar-month-button" id="month-label" type="button"></button>
-                <button class="calendar-nav" id="month-next" type="button" aria-label="Next month">&gt;</button>
-              </div>
-            </div>
+          <section class="panel" id="calendar-panel" aria-label="Calendar">
             <div class="calendar" id="calendar-grid"></div>
           </section>
 
@@ -123,6 +94,31 @@
             </div>
             <div class="list" id="selected-date-list"></div>
           </section>
+
+          <section class="panel" id="summary-budget-panel">
+            <div class="section-heading">
+              <h2>Closest to limit</h2>
+              <button class="text-button" id="summary-see-budget" type="button">See all budgets</button>
+            </div>
+            <div class="home-budget-bars" id="home-budget-bars"></div>
+          </section>
+
+          <section class="panel">
+            <button class="recurring-summary summary-total-line" id="summary-recurring-toggle" type="button" aria-expanded="false" aria-controls="summary-recurring-list">
+              <strong>Recurring bills</strong>
+              <strong id="summary-recurring-total">PHP 0.00</strong>
+            </button>
+            <div class="recurring-list hidden" id="summary-recurring-list"></div>
+          </section>
+
+          <section class="panel" id="summary-cards-panel">
+            <button class="recurring-summary summary-total-line" id="summary-cards-toggle" type="button" aria-expanded="false" aria-controls="payment-method-list">
+              <strong>Credit cards</strong>
+              <strong id="summary-cards-total">PHP 0.00</strong>
+            </button>
+            <div class="payment-method-list hidden" id="payment-method-list"></div>
+          </section>
+
         </section>
 
         <section class="screen" id="history-screen">
@@ -296,7 +292,7 @@
         </section>
 
         <section class="screen" id="settings-screen" aria-labelledby="settings-tab">
-          <p class="app-version">App version v43</p>
+          <p class="app-version">App version v44</p>
           <p class="app-version" id="last-backup">Last backup: never</p>
           <section class="export-grid">
             <button class="export-tile export-wide" id="export-csv" type="button">Export transactions CSV</button>
@@ -336,12 +332,17 @@
         </section>
       </main>
 
+      <div class="undo-toast hidden" id="undo-toast" role="status">
+        <span id="undo-toast-text"></span>
+        <button class="text-button" id="undo-toast-button" type="button">Undo</button>
+      </div>
+
       <nav class="bottom-nav" aria-label="Main">
-        <button class="active" id="summary-tab" type="button" data-screen="summary-screen">S<span>Summary</span></button>
-        <button id="budget-tab" type="button" data-screen="budget-screen">B<span>Budget</span></button>
-        <button class="add-tab" id="add-tab" type="button" data-screen="add-screen">+<span>Add</span></button>
-        <button id="assets-tab" type="button" data-screen="assets-screen">A<span>Assets</span></button>
-        <button id="settings-tab" type="button" data-screen="settings-screen">&#9881;<span>Settings</span></button>
+        <button class="active" id="summary-tab" type="button" data-screen="summary-screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11l9-8 9 8" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></svg><span>Summary</span></button>
+        <button id="budget-tab" type="button" data-screen="budget-screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 12a9 9 0 1 1-9-9v9z" /><path d="M16 3.9A9 9 0 0 1 20.1 8H16z" /></svg><span>Budget</span></button>
+        <button class="add-tab" id="add-tab" type="button" data-screen="add-screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14" /></svg><span>Add</span></button>
+        <button id="assets-tab" type="button" data-screen="assets-screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 7V4H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V6" /><path d="M16.5 14h.01" /></svg><span>Assets</span></button>
+        <button id="settings-tab" type="button" data-screen="settings-screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="3" /><circle cx="8" cy="17" r="3" /></svg><span>Settings</span></button>
       </nav>
     </div>
 
@@ -479,6 +480,6 @@
       </section>
     </div>
 
-    <script src="app.js?v=43"></script>
+    <script src="app.js?v=44"></script>
   </body>
 </html>

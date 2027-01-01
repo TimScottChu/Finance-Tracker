@@ -5,6 +5,7 @@ const CURRENCY_STORAGE_KEY = "php-finance-tracker-currency-v1";
 const META_STORAGE_KEY = "php-finance-tracker-meta-v1";
 const PRE_IMPORT_STORAGE_KEY = "php-finance-tracker-pre-import-v1";
 const BACKUP_NUDGE_DAYS = 7;
+const UNDO_TOAST_MS = 8000;
 const PRE_MERGE_STORAGE_KEY = "php-finance-tracker-pre-merge-v1";
 const JPY_CATEGORY_MERGES = [
   { from: "grocery", to: "groceries", name: "Groceries" },
@@ -83,6 +84,9 @@ let paymentMethodsEditMode = false;
 let recurringEditMode = false;
 let recurringDetailsOpen = false;
 let summaryRecurringOpen = false;
+let summaryCardsOpen = false;
+let undoAction = null; // reverses the last bill confirmation while the Undo message is showing
+let undoTimer = 0;
 let editingRecurringId = "";
 let confirmingRecurring = null; // { itemId, monthKey } while the recurring bill sheet is open
 let transactionEditMode = false;
@@ -129,6 +133,8 @@ const els = {
   privacyToggle: document.querySelector("#privacy-toggle"),
   homeIncome: document.querySelector("#home-income"),
   homeExpenses: document.querySelector("#home-expenses"),
+  homeLeft: document.querySelector("#home-left"),
+  homeLeftLabel: document.querySelector("#home-left-label"),
   openHistory: document.querySelector("#open-history"),
   backSummary: document.querySelector("#back-summary"),
   historyPrev: document.querySelector("#history-prev"),
@@ -143,16 +149,18 @@ const els = {
   recurringList: document.querySelector("#recurring-list"),
   toggleRecurringEdit: document.querySelector("#toggle-recurring-edit"),
   addRecurring: document.querySelector("#add-recurring"),
-  summaryBudgetPanel: document.querySelector("#summary-budget-panel"),
   summaryRecurringToggle: document.querySelector("#summary-recurring-toggle"),
   summaryRecurringTotal: document.querySelector("#summary-recurring-total"),
   summaryRecurringList: document.querySelector("#summary-recurring-list"),
-  summaryClusterPrev: document.querySelector("#summary-cluster-prev"),
-  summaryClusterNext: document.querySelector("#summary-cluster-next"),
-  summaryClusterName: document.querySelector("#summary-cluster-name"),
-  summaryClusterSpent: document.querySelector("#summary-cluster-spent"),
+  summarySeeBudget: document.querySelector("#summary-see-budget"),
   homeBudgetBars: document.querySelector("#home-budget-bars"),
   paymentMethodList: document.querySelector("#payment-method-list"),
+  summaryCardsPanel: document.querySelector("#summary-cards-panel"),
+  summaryCardsToggle: document.querySelector("#summary-cards-toggle"),
+  summaryCardsTotal: document.querySelector("#summary-cards-total"),
+  undoToast: document.querySelector("#undo-toast"),
+  undoToastText: document.querySelector("#undo-toast-text"),
+  undoToastButton: document.querySelector("#undo-toast-button"),
   calendarGrid: document.querySelector("#calendar-grid"),
   calendarPanel: document.querySelector("#calendar-panel"),
   selectedDatePanel: document.querySelector("#selected-date-panel"),
@@ -279,8 +287,10 @@ function bindEvents() {
 
   els.monthPrev.addEventListener("click", () => changeMonth(-1));
   els.monthNext.addEventListener("click", () => changeMonth(1));
-  els.summaryClusterPrev.addEventListener("click", () => changeCluster(-1));
-  els.summaryClusterNext.addEventListener("click", () => changeCluster(1));
+  els.summarySeeBudget.addEventListener("click", () => {
+    showScreen("budget-screen");
+    window.scrollTo(0, 0);
+  });
   els.budgetClusterPrev.addEventListener("click", () => changeCluster(-1));
   els.budgetClusterNext.addEventListener("click", () => changeCluster(1));
   els.summaryRecurringToggle.addEventListener("click", () => {
@@ -321,13 +331,10 @@ function bindEvents() {
     renderAssets();
   });
   els.homeBudgetBars.addEventListener("click", (event) => {
-    if (wasRecentSwipe()) return;
     const row = event.target.closest("[data-summary-category]");
     if (!row) return;
     expandedSummaryCategoryId = expandedSummaryCategoryId === row.dataset.summaryCategory ? "" : row.dataset.summaryCategory;
     renderHomeBudgetBars();
-    renderCalendar();
-    renderSelectedDateTransactions();
   });
   els.calendarGrid.addEventListener("click", (event) => {
     if (wasRecentSwipe()) return;
@@ -342,6 +349,7 @@ function bindEvents() {
     transactionEditMode = false;
     renderCalendar();
     renderSelectedDateTransactions();
+    if (selectedDateDetailsOpen) els.selectedDatePanel.scrollIntoView({ block: "nearest", behavior: "smooth" });
   });
   els.toggleTransactionEdit.addEventListener("click", () => {
     transactionEditMode = !transactionEditMode;
@@ -354,6 +362,11 @@ function bindEvents() {
   els.transactionModal.addEventListener("click", (event) => {
     if (event.target === els.transactionModal) closeTransactionModal();
   });
+  els.summaryCardsToggle.addEventListener("click", () => {
+    summaryCardsOpen = !summaryCardsOpen;
+    renderPaymentMethodTotals();
+  });
+  els.undoToastButton.addEventListener("click", runUndo);
   els.paymentMethodList.addEventListener("click", (event) => {
     const button = event.target.closest("[data-card-detail]");
     if (!button) return;
@@ -375,7 +388,6 @@ function bindEvents() {
   els.recurringList.addEventListener("change", handleRecurringChange);
   document.addEventListener("focusin", handleMoneyInputFocus);
   document.addEventListener("focusout", handleMoneyInputBlur);
-  bindSwipe(els.summaryBudgetPanel, () => changeCluster(1), () => changeCluster(-1));
   bindSwipe(els.budgetScreen, () => changeCluster(1), () => changeCluster(-1));
   bindSwipe(els.calendarPanel, () => changeMonth(1), () => changeMonth(-1));
   els.closeCardDetail.addEventListener("click", closeCardDetail);
@@ -599,6 +611,7 @@ function changeCurrency(currency) {
   incomeCategoryEditMode = false;
   closeTransactionModal();
   closeRecurringConfirm();
+  hideUndo();
   closeCardDetail();
   closeCalculator();
   els.amount.value = "";
@@ -610,6 +623,10 @@ function renderHome() {
   const totals = getMonthTotals(currentMonth);
   els.homeIncome.innerHTML = moneyHtml(totals.income);
   els.homeExpenses.innerHTML = moneyHtml(totals.expense);
+  const { budgeted, left } = getMonthLeft(currentMonth);
+  els.homeLeftLabel.textContent = budgeted > 0 && left < 0 ? "Over budget" : "Left to spend";
+  els.homeLeft.innerHTML = budgeted > 0 ? moneyHtml(Math.abs(left)) : "No budget";
+  els.homeLeft.className = budgeted > 0 && left < 0 ? "amount-negative" : "";
   renderHomeBudgetBars();
   renderSummaryRecurring();
   renderPaymentMethodTotals();
@@ -618,36 +635,48 @@ function renderHome() {
   renderSelectedDateTransactions();
 }
 
+// The capped categories closest to (or over) their limit, across every budget group.
+function getClosestToLimit(monthKey, count = 3) {
+  return getBudgetClusters(state.budgets[monthKey])
+    .flatMap((cluster) =>
+      getClusterCategoryIds(cluster).map((categoryId) => ({
+        cluster,
+        categoryId,
+        limit: Number(cluster.categories[categoryId]) || 0,
+        spent: getCategorySpent(monthKey, categoryId, cluster.id)
+      }))
+    )
+    .filter((row) => row.limit > 0 && row.spent > 0)
+    .sort((a, b) => b.spent / b.limit - a.spent / a.limit)
+    .slice(0, count);
+}
+
 function renderHomeBudgetBars() {
-  const budget = state.budgets[currentMonth];
-  const cluster = getActiveCluster(budget);
-  const clusterTotals = getClusterTotals(currentMonth, cluster);
-  els.summaryClusterName.textContent = cluster.name;
-  els.summaryClusterSpent.innerHTML = `Spent ${moneyHtml(clusterTotals.spent)}`;
-  els.homeBudgetBars.innerHTML = getClusterCategoryIds(cluster)
-    .map((categoryId) => {
+  const rows = getClosestToLimit(currentMonth);
+  const hasGroups = getBudgetClusters(state.budgets[currentMonth]).length > 1;
+  if (!rows.length) {
+    els.homeBudgetBars.innerHTML = `<p class="empty">No spending against your budgets yet.</p>`;
+    return;
+  }
+  els.homeBudgetBars.innerHTML = rows
+    .map(({ cluster, categoryId, limit, spent }) => {
+      const rowKey = `${cluster.id}|${categoryId}`;
       const category = findCategory("expense", categoryId);
-      const limit = cluster.categories[categoryId] ?? 0;
-      const spent = getCategorySpent(currentMonth, categoryId, cluster.id);
       const remaining = limit - spent;
-      const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+      const percent = Math.round((spent / limit) * 100);
       const capped = Math.min(100, Math.max(0, percent));
       const statusClass = getBudgetStatusClass(percent);
-      const isExpanded = expandedSummaryCategoryId === categoryId;
+      const isExpanded = expandedSummaryCategoryId === rowKey;
       const transactions = isExpanded ? getCategoryTransactions(currentMonth, categoryId, cluster.id) : [];
       const recurringItems = isExpanded ? getRecurringExpensesForCategory(cluster.id, categoryId, currentMonth) : [];
       return `
-        <button class="home-budget-row ${isExpanded ? "expanded" : ""}" type="button" data-summary-category="${categoryId}">
+        <button class="home-budget-row ${isExpanded ? "expanded" : ""}" type="button" data-summary-category="${escapeAttribute(rowKey)}">
           <div class="home-budget-labels">
-            <strong>${category?.name || "Uncategorized"}</strong>
-            ${
-              limit > 0
-                ? `<span class="${remaining < 0 ? "amount-negative" : ""}">${remaining < 0 ? "Over " : "Remaining "}${moneyHtml(Math.abs(remaining))}</span>`
-                : `<span class="no-cap">No cap set · spent ${moneyHtml(spent)}</span>`
-            }
+            <strong>${escapeHtml(category?.name || "Uncategorized")}${hasGroups ? ` <small>${escapeHtml(cluster.name)}</small>` : ""}</strong>
+            <span class="${remaining < 0 ? "amount-negative" : ""}">${remaining < 0 ? "Over " : "Remaining "}${moneyHtml(Math.abs(remaining))}</span>
           </div>
-          <div class="progress-track compact ${limit > 0 ? "" : "uncapped"}">
-            <div class="progress-fill ${statusClass}" style="--width:${limit > 0 ? capped : 0}%"></div>
+          <div class="progress-track compact">
+            <div class="progress-fill ${statusClass}" style="--width:${capped}%"></div>
           </div>
           ${
             isExpanded
@@ -710,7 +739,7 @@ function renderSummaryRecurring() {
   const paid = rows.reduce((sum, row) => sum + row.paid, 0);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   els.summaryRecurringTotal.innerHTML = `${moneyHtml(paid)} <small>of ${moneyHtml(total)} paid</small>`;
-  els.summaryRecurringToggle.setAttribute("aria-label", `${summaryRecurringOpen ? "Hide" : "Show"} recurring bills`);
+  els.summaryRecurringToggle.setAttribute("aria-expanded", String(summaryRecurringOpen));
   els.summaryRecurringList.classList.toggle("hidden", !summaryRecurringOpen);
   els.summaryRecurringList.innerHTML = rows.some((row) => row.items.length)
     ? rows
@@ -860,11 +889,35 @@ function confirmRecurringAsExpected(itemId, monthKey) {
     openRecurringConfirm(itemId, monthKey);
     return;
   }
-  recordRecurringPayment(item, monthKey, {
+  const undo = recordRecurringPayment(item, monthKey, {
     amount: item.amount,
     date: getDefaultPaidDate(item, monthKey),
     paymentMethod: item.paymentMethod
   });
+  persist();
+  render();
+  showUndo(item, undo);
+}
+
+function showUndo(item, { payment, undo }) {
+  undoAction = undo;
+  els.undoToastText.innerHTML = `${escapeHtml(item.name)} confirmed, ${moneyHtml(payment.amount)}`;
+  els.undoToast.classList.remove("hidden");
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(hideUndo, UNDO_TOAST_MS);
+}
+
+function hideUndo() {
+  undoAction = null;
+  clearTimeout(undoTimer);
+  els.undoToast.classList.add("hidden");
+}
+
+function runUndo() {
+  const undo = undoAction;
+  hideUndo();
+  if (!undo) return;
+  undo();
   persist();
   render();
 }
@@ -877,25 +930,39 @@ function saveRecurringConfirm(event) {
   const amount = parseEntryAmount(els.recurringConfirmAmount.value);
   const date = els.recurringConfirmDate.value;
   if (!item || !amount || !date) return;
-  recordRecurringPayment(item, monthKey, { amount, date, paymentMethod: els.recurringConfirmMethod.value }, els.recurringConfirmLink.value);
+  const undo = recordRecurringPayment(item, monthKey, { amount, date, paymentMethod: els.recurringConfirmMethod.value }, els.recurringConfirmLink.value);
   persist();
   closeRecurringConfirm();
   render();
+  if (undo) showUndo(item, undo);
+  else hideUndo();
 }
 
 // Updates the month's payment, links an expense already entered, or adds a new one. Never leaves two.
+// For a new payment, returns it with a function that takes it back.
 function recordRecurringPayment(item, monthKey, details, linkId = "") {
   const payment = getRecurringPayment(item, monthKey);
+  const skippedBefore = item.skippedMonths || [];
+  let result = null;
   const linked = !payment && linkId ? state.transactions.find((transaction) => transaction.id === linkId) : null;
   if (payment) {
     Object.assign(payment, details, { recurringMonth: monthKey });
   } else if (linked) {
     Object.assign(linked, details, { recurringId: item.id, recurringMonth: monthKey, recurringLinked: true });
   } else {
-    state.transactions.push(createRecurringPayment(item, monthKey, details));
+    const created = createRecurringPayment(item, monthKey, details);
+    state.transactions.push(created);
+    result = {
+      payment: created,
+      undo: () => {
+        state.transactions = state.transactions.filter((transaction) => transaction.id !== created.id);
+        item.skippedMonths = skippedBefore;
+      }
+    };
   }
-  item.skippedMonths = (item.skippedMonths || []).filter((key) => key !== monthKey);
+  item.skippedMonths = skippedBefore.filter((key) => key !== monthKey);
   ensureMonthBudget(details.date.slice(0, 7));
+  return result;
 }
 
 // A normal expense transaction linked to its template (recurringId) and the month it settles (recurringMonth).
@@ -956,7 +1023,6 @@ function renderCalendar() {
   const todayKey = toDateInputValue(new Date());
   const weekdays = ["S", "M", "T", "W", "T", "F", "S"];
   const cells = weekdays.map((day) => `<div class="calendar-cell weekday">${day}</div>`);
-  const filter = getCalendarFilter();
 
   for (let i = 0; i < first.getDay(); i += 1) {
     cells.push(`<div></div>`);
@@ -966,9 +1032,9 @@ function renderCalendar() {
   for (let day = 1; day <= last.getDate(); day += 1) {
     const dateKey = `${currentMonth}-${String(day).padStart(2, "0")}`;
     const spent = state.transactions
-      .filter((item) => item.date === dateKey && item.type === "expense" && transactionMatchesCalendarFilter(item, filter))
+      .filter((item) => item.date === dateKey && item.type === "expense")
       .reduce((sum, item) => sum + item.amount, 0);
-    const expected = getRecurringExpensesForDate(dateKey, filter).reduce((sum, item) => sum + item.amount, 0);
+    const expected = getRecurringExpensesForDate(dateKey).reduce((sum, item) => sum + item.amount, 0);
     dayTotals.push({ day, dateKey, spent, expected });
   }
   const maxDayTotal = Math.max(0, ...dayTotals.map((item) => item.spent));
@@ -990,14 +1056,13 @@ function renderCalendar() {
 function renderSelectedDateTransactions() {
   els.selectedDatePanel.classList.toggle("hidden", !selectedDateDetailsOpen);
   if (!selectedDateDetailsOpen) return;
-  const filter = getCalendarFilter();
   const items = state.transactions
-    .filter((item) => item.date === selectedDate && transactionMatchesCalendarFilter(item, filter))
+    .filter((item) => item.date === selectedDate)
     .sort((a, b) => b.time.localeCompare(a.time));
   const expenseTotal = items
     .filter((item) => item.type === "expense")
     .reduce((sum, item) => sum + item.amount, 0);
-  const expectedItems = getRecurringExpensesForDate(selectedDate, filter);
+  const expectedItems = getRecurringExpensesForDate(selectedDate);
 
   els.selectedDateTitle.textContent = formatDisplayDate(selectedDate);
   els.selectedDateTotal.innerHTML = moneyHtml(expenseTotal);
@@ -1013,21 +1078,6 @@ function renderSelectedDateTransactions() {
     : "";
   const transactionMarkup = items.length ? items.map(transactionTemplate).join("") : `<p class="empty">No transactions on this date.</p>`;
   els.selectedDateList.innerHTML = `${expectedMarkup}${transactionMarkup}`;
-}
-
-function getCalendarFilter() {
-  const cluster = getActiveCluster(state.budgets[currentMonth]);
-  return {
-    clusterId: cluster.id,
-    categoryId: expandedSummaryCategoryId && getClusterCategoryIds(cluster).includes(expandedSummaryCategoryId) ? expandedSummaryCategoryId : ""
-  };
-}
-
-function transactionMatchesCalendarFilter(item, filter) {
-  if (item.type !== "expense") return true;
-  if (filter.clusterId && getTransactionClusterId(item) !== filter.clusterId) return false;
-  if (filter.categoryId && item.categoryId !== filter.categoryId) return false;
-  return true;
 }
 
 function renderEntry() {
@@ -1086,10 +1136,17 @@ function getEntryCategories() {
 }
 
 function renderPaymentMethodTotals() {
-  els.paymentMethodList.innerHTML = state.creditCards
-    .map((card) => {
-      const period = getStatementPeriod(currentMonth, card.cutoffDay);
-      const total = sumCardCharges(getCreditCardTransactions(card.id, currentMonth));
+  const cards = state.creditCards.map((card) => ({
+    card,
+    period: getStatementPeriod(currentMonth, card.cutoffDay),
+    total: sumCardCharges(getCreditCardTransactions(card.id, currentMonth))
+  }));
+  els.summaryCardsPanel.classList.toggle("hidden", !cards.length);
+  els.summaryCardsTotal.innerHTML = moneyHtml(cards.reduce((sum, { total }) => sum + total, 0));
+  els.summaryCardsToggle.setAttribute("aria-expanded", String(summaryCardsOpen));
+  els.paymentMethodList.classList.toggle("hidden", !summaryCardsOpen);
+  els.paymentMethodList.innerHTML = cards
+    .map(({ card, period, total }) => {
       return `
         <button class="payment-method-row highlight" type="button" data-card-detail="${card.id}">
           <span>
@@ -1353,12 +1410,16 @@ function renderPerDay(left, caps) {
       : `${moneyHtml(info.perDay)} / day for ${info.days} day${info.days === 1 ? "" : "s"}`;
 }
 
+function getMonthLeft(monthKey) {
+  const budgeted = sumBudgetClusters(state.budgets[monthKey]);
+  const spent = getMonthTotals(monthKey).expense;
+  return { budgeted, spent, left: budgeted - spent };
+}
+
 function renderBudget() {
   const budget = state.budgets[currentMonth];
-  const monthBudgeted = sumBudgetClusters(budget);
-  const monthSpent = getMonthTotals(currentMonth).expense;
+  const { budgeted: monthBudgeted, spent: monthSpent, left: monthLeft } = getMonthLeft(currentMonth);
   const monthExpected = getRecurringMonthTotal(currentMonth);
-  const monthLeft = monthBudgeted - monthSpent;
   const monthPercent = monthBudgeted > 0 ? Math.round((monthSpent / monthBudgeted) * 100) : monthSpent > 0 ? 100 : 0;
   els.budgetMonthLabel.textContent = `Left to spend in ${monthLong(currentMonth)}`;
   els.budgetMonthLeft.innerHTML = moneyHtml(monthLeft);
@@ -1407,14 +1468,10 @@ function renderBudget() {
           ${
             limit > 0
               ? `<div class="budget-detail">
-            <span>${percent}% of ${moneyHtml(limit)}</span>
+            <span>Spent ${moneyHtml(spent)} · ${percent}%</span>
             <strong class="${remaining < 0 ? "amount-negative" : ""}">
               ${remaining < 0 ? "Over " : "Left "}${moneyHtml(Math.abs(remaining))}
             </strong>
-          </div>
-          <div class="budget-detail">
-            <span>Spent ${moneyHtml(spent)}</span>
-            <span>Budget ${moneyHtml(limit)}</span>
           </div>`
               : `<div class="budget-detail">
             <strong class="no-cap">No cap set · spent ${moneyHtml(spent)}</strong>
@@ -2777,9 +2834,8 @@ function getExpectedRecurringExpenses(monthKey) {
   return state.recurringExpenses.filter((item) => !isRecurringSkipped(item, monthKey) && !getRecurringPayment(item, monthKey));
 }
 
-function getRecurringMonthTotal(monthKey, filter = {}) {
+function getRecurringMonthTotal(monthKey) {
   return getExpectedRecurringExpenses(monthKey)
-    .filter((item) => recurringMatchesFilter(item, filter))
     .reduce((sum, item) => sum + item.amount, 0);
 }
 
@@ -2790,18 +2846,11 @@ function getRecurringDate(monthKey, item) {
   return `${monthKey}-${String(day).padStart(2, "0")}`;
 }
 
-function getRecurringExpensesForDate(dateKey, filter = {}) {
+function getRecurringExpensesForDate(dateKey) {
   const monthKey = dateKey.slice(0, 7);
   return getExpectedRecurringExpenses(monthKey)
     .filter((item) => getRecurringDate(monthKey, item) === dateKey)
-    .filter((item) => recurringMatchesFilter(item, filter))
     .sort((a, b) => a.name.localeCompare(b.name));
-}
-
-function recurringMatchesFilter(item, filter = {}) {
-  if (filter.clusterId && item.clusterId !== filter.clusterId) return false;
-  if (filter.categoryId && item.categoryId !== filter.categoryId) return false;
-  return true;
 }
 
 function getClusterCategoryIds(cluster) {

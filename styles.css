@@ -286,9 +286,55 @@ main {
   padding: 14px;
 }
 
-.metric-grid article:nth-child(-n + 2) {
+.metric-grid article {
   padding-inline: 12px;
   container-type: inline-size;
+}
+
+/* Tighter cards so six-digit amounts with centavos stay on one line on phones. */
+#summary-screen .metric-grid {
+  gap: 8px;
+}
+
+#summary-screen .metric-grid article {
+  padding-inline: 10px;
+}
+
+/* Keeps an opened day clear of the fixed header and bottom bar when scrolled to. */
+#selected-date-panel {
+  scroll-margin: 100px 0 104px;
+}
+
+/* Month for the whole Summary page, with the link to the year view. */
+.month-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.month-bar h2 {
+  margin: 0;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.month-bar .calendar-controls {
+  gap: 2px;
+  margin-left: -12px;
+}
+
+.month-bar .calendar-nav,
+.month-bar .text-button {
+  min-width: 44px;
+  height: 44px;
+}
+
+.home-budget-labels strong small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .metric-heading {
@@ -373,16 +419,6 @@ main {
   background: var(--mask) !important;
 }
 
-.metric-button {
-  width: 100%;
-  min-height: 54px;
-  border: 0;
-  padding: 0;
-  color: inherit;
-  background: transparent;
-  text-align: left;
-}
-
 .metric-grid span,
 .field span,
 .date-row span {
@@ -397,13 +433,18 @@ main {
   font-size: 19px;
 }
 
-/* Income / Expenses amounts share size and weight with the Summary Budget row amounts. */
+#home-left.amount-negative {
+  color: var(--pink-text);
+}
+
+/* Income / Expenses / Left amounts share size and weight with the Summary Budget row amounts. */
 #home-income,
-#home-expenses {
+#home-expenses,
+#home-left {
   /* Fallback (no container query support): a fixed size that still fits long amounts. */
   font-size: calc(var(--summary-amount-size) * 0.9);
   /* Full size when the card is wide enough, otherwise as large as fits (cqw = card width). */
-  font-size: min(var(--summary-amount-size), 19cqw);
+  font-size: min(var(--summary-amount-size), 15.5cqw);
   font-weight: var(--summary-amount-weight);
   font-variant-numeric: tabular-nums;
   color: var(--summary-amount-color);
@@ -566,6 +607,31 @@ main {
   color: var(--text);
   font-size: 18px;
   overflow-wrap: anywhere;
+}
+
+/* Chevron on Summary lines that open a list. */
+.recurring-summary[aria-expanded]::after {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.recurring-summary[aria-expanded="true"]::after {
+  margin-top: 4px;
+  transform: rotate(-135deg);
+}
+
+.recurring-summary[aria-expanded] > strong:first-child {
+  flex: 1;
+}
+
+.recurring-summary[aria-expanded="true"] {
+  margin-bottom: 10px;
 }
 
 .summary-total-line {
@@ -1028,8 +1094,7 @@ main {
   gap: 8px;
 }
 
-.calendar-nav,
-.calendar-month-button {
+.calendar-nav {
   border: 0;
   color: var(--muted);
   background: transparent;
@@ -1041,11 +1106,6 @@ main {
   height: 28px;
   border-radius: 999px;
   font-size: 19px;
-}
-
-.calendar-month-button {
-  min-width: 112px;
-  text-decoration: underline;
 }
 
 .calendar-cell {
@@ -2131,6 +2191,50 @@ textarea::placeholder {
   color: var(--inactive);
   background: transparent;
   font-size: 22px;
+}
+
+.bottom-nav svg {
+  display: block;
+  margin: 0 auto;
+}
+
+/* Message with Undo after confirming a bill; sits above the bottom bar. */
+.undo-toast {
+  position: fixed;
+  right: 12px;
+  bottom: calc(82px + env(safe-area-inset-bottom));
+  left: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 496px;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 4px 4px 4px 16px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.undo-toast.hidden {
+  display: none;
+}
+
+.undo-toast > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.undo-toast .text-button {
+  flex: none;
+  min-width: 72px;
+  height: 44px;
+  font-size: 15px;
 }
 
 .bottom-nav span {
