@@ -128,9 +128,9 @@ Each recurring item has:
 - payment method
 - credit day
 
-Recurring items are counted in Summary expenses and budget progress. They also show on the Summary calendar as expected expenses. Summary shows a recurring total with budget-group breakdown when tapped.
+Recurring items show on the Summary calendar as expected bills. They are not counted in expenses, budgets, card totals, or History until confirmed; Budget shows the unconfirmed amount. Summary shows how much of the recurring total is paid, with budget-group breakdown when tapped.
 
-When a bill is paid, use **Confirm** (records the expected amount) or **Edit** (change the amount, paid date, or payment method). Both are in **Summary > Bills due**, which lists overdue bills and those due in the next seven days, and in the calendar's day list. Tapping a bill under Recurring Total or Budget > Recurring opens the same sheet. The payment then replaces the expected charge, so do not also enter it through **Add**.
+When a bill is paid, use **Confirm** (records the expected amount) or **Edit** (change the amount, paid date, or payment method). Both are in the calendar: tap the day the bill is due. Tapping a bill under Summary > Recurring bills or Budget > Recurring opens the same sheet. The payment is then counted, so do not also enter it through **Add**.
 
 If you already entered the bill through Add, choose that expense under **Already entered this?** so it counts once. **Skip this month** drops the expected charge for one month. A confirmed bill can be changed or undone by tapping it again.
 

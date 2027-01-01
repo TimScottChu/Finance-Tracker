@@ -150,6 +150,18 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
+/* Amount boxes wrap a currency label and an input: outline the box once, not the input inside it. */
+.cap-input:focus-within,
+.asset-balance-input:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+.cap-input input:focus-visible,
+.asset-balance-input input:focus-visible {
+  outline: none;
+}
+
 .app-shell {
   max-width: 520px;
   min-height: 100vh;
@@ -646,22 +658,16 @@ main {
   color: var(--mint-dark);
 }
 
-/* Unpaid bills with Confirm / Edit: Summary > Bills due and the calendar's day list. */
-.expense-split {
-  margin: 10px 4px 0;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.expense-split .money,
+/* Unpaid bills with Confirm / Edit in the calendar's day list. */
 .bill-row .money {
   white-space: nowrap;
 }
 
-.bill-list {
-  display: grid;
-  gap: 12px;
+.recurring-summary strong small,
+.recurring-row.compact > strong small {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .bill-row {
@@ -669,11 +675,6 @@ main {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px 12px;
-}
-
-.bill-list .bill-row + .bill-row {
-  border-top: 1px solid var(--line);
-  padding-top: 12px;
 }
 
 .expected-list .bill-row {
@@ -694,11 +695,6 @@ main {
 .bill-copy small {
   color: var(--muted);
   font-size: 13px;
-}
-
-.bill-copy small.overdue {
-  color: var(--pink-text);
-  font-weight: 700;
 }
 
 .bill-actions {
@@ -1383,10 +1379,6 @@ main {
   width: 100%;
   border: 0;
   background: transparent;
-}
-
-.budget-card .cap-input:focus-within {
-  border-color: var(--mint);
 }
 
 input::placeholder,

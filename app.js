@@ -5,7 +5,6 @@ const CURRENCY_STORAGE_KEY = "php-finance-tracker-currency-v1";
 const META_STORAGE_KEY = "php-finance-tracker-meta-v1";
 const PRE_IMPORT_STORAGE_KEY = "php-finance-tracker-pre-import-v1";
 const BACKUP_NUDGE_DAYS = 7;
-const BILLS_DUE_DAYS = 7;
 const PRE_MERGE_STORAGE_KEY = "php-finance-tracker-pre-merge-v1";
 const JPY_CATEGORY_MERGES = [
   { from: "grocery", to: "groceries", name: "Groceries" },
@@ -177,9 +176,6 @@ const els = {
   recurringConfirmLink: document.querySelector("#recurring-confirm-link"),
   recurringConfirmSkip: document.querySelector("#recurring-confirm-skip"),
   recurringConfirmSubmit: document.querySelector("#recurring-confirm-submit"),
-  billsDuePanel: document.querySelector("#bills-due-panel"),
-  billsDueList: document.querySelector("#bills-due-list"),
-  expenseSplit: document.querySelector("#expense-split"),
   recurringConfirmUndo: document.querySelector("#recurring-confirm-undo"),
   cardDetailModal: document.querySelector("#card-detail-modal"),
   closeCardDetail: document.querySelector("#close-card-detail"),
@@ -291,7 +287,7 @@ function bindEvents() {
     summaryRecurringOpen = !summaryRecurringOpen;
     renderSummaryRecurring();
   });
-  [els.billsDueList, els.summaryRecurringList, els.selectedDateList, els.recurringList].forEach((list) =>
+  [els.summaryRecurringList, els.selectedDateList, els.recurringList].forEach((list) =>
     list.addEventListener("click", handleBillAction)
   );
   els.recurringConfirmLink.addEventListener("change", fillRecurringConfirmFields);
@@ -612,12 +608,8 @@ function changeCurrency(currency) {
 
 function renderHome() {
   const totals = getMonthTotals(currentMonth);
-  const recurringTotal = getRecurringMonthTotal(currentMonth);
   els.homeIncome.innerHTML = moneyHtml(totals.income);
-  els.homeExpenses.innerHTML = moneyHtml(totals.expense + recurringTotal);
-  els.expenseSplit.classList.toggle("hidden", !recurringTotal);
-  els.expenseSplit.innerHTML = `Paid ${moneyHtml(totals.expense)} · Still expected ${moneyHtml(recurringTotal)}`;
-  renderBillsDue();
+  els.homeExpenses.innerHTML = moneyHtml(totals.expense);
   renderHomeBudgetBars();
   renderSummaryRecurring();
   renderPaymentMethodTotals();
@@ -636,7 +628,7 @@ function renderHomeBudgetBars() {
     .map((categoryId) => {
       const category = findCategory("expense", categoryId);
       const limit = cluster.categories[categoryId] ?? 0;
-      const spent = getCategorySpent(currentMonth, categoryId, cluster.id, { includeRecurring: true });
+      const spent = getCategorySpent(currentMonth, categoryId, cluster.id);
       const remaining = limit - spent;
       const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
       const capped = Math.min(100, Math.max(0, percent));
@@ -669,7 +661,7 @@ function renderHomeBudgetBars() {
                               <span class="summary-detail-row">
                                 <span class="summary-detail-copy">
                                   <strong>${escapeHtml(item.name)}</strong>
-                                  <small>${escapeHtml(category?.name || "Uncategorized")} - ${formatShortDate(getRecurringDate(currentMonth, item))} recurring</small>
+                                  <small>${escapeHtml(category?.name || "Uncategorized")} - ${formatShortDate(getRecurringDate(currentMonth, item))} expected, not counted yet</small>
                                 </span>
                                 <strong>${moneyHtml(item.amount)}</strong>
                               </span>
@@ -701,21 +693,23 @@ function renderHomeBudgetBars() {
 
 function renderSummaryRecurring() {
   const clusters = getBudgetClusters(state.budgets[currentMonth]);
-  // Each item counts its confirmed payment for this month if there is one, otherwise its expected amount.
+  // Paid is what has been confirmed; total adds what is still expected.
   const rows = clusters.map((cluster) => {
     const items = getRecurringExpensesForCluster(cluster.id).map((item) => {
       const payment = getRecurringPayment(item, currentMonth);
-      const counted = payment ? payment.amount : isRecurringSkipped(item, currentMonth) ? 0 : item.amount;
-      return { item, counted };
+      const paid = payment?.amount || 0;
+      return { item, paid, total: payment ? paid : isRecurringSkipped(item, currentMonth) ? 0 : item.amount };
     });
     return {
       cluster,
       items,
-      total: items.reduce((sum, entry) => sum + entry.counted, 0)
+      paid: items.reduce((sum, entry) => sum + entry.paid, 0),
+      total: items.reduce((sum, entry) => sum + entry.total, 0)
     };
   });
+  const paid = rows.reduce((sum, row) => sum + row.paid, 0);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
-  els.summaryRecurringTotal.innerHTML = moneyHtml(total);
+  els.summaryRecurringTotal.innerHTML = `${moneyHtml(paid)} <small>of ${moneyHtml(total)} paid</small>`;
   els.summaryRecurringToggle.setAttribute("aria-label", `${summaryRecurringOpen ? "Hide" : "Show"} recurring bills`);
   els.summaryRecurringList.classList.toggle("hidden", !summaryRecurringOpen);
   els.summaryRecurringList.innerHTML = rows.some((row) => row.items.length)
@@ -728,7 +722,7 @@ function renderSummaryRecurring() {
                 <strong>${escapeHtml(row.cluster.name)}</strong>
                 <small>${row.items.length} recurring item${row.items.length === 1 ? "" : "s"}</small>
               </span>
-              <strong>${moneyHtml(row.total)}</strong>
+              <strong>${moneyHtml(row.paid)} <small>of ${moneyHtml(row.total)}</small></strong>
             </div>
             ${row.items.map(({ item }) => recurringBillRowTemplate(item, currentMonth)).join("")}
           `
@@ -757,13 +751,13 @@ function recurringBillRowTemplate(item, monthKey, detail = "") {
 }
 
 // An unpaid bill with one-tap Confirm (expected amount) and Edit (opens the bill sheet).
-function unpaidBillTemplate(item, monthKey, detail, overdue = false) {
+function unpaidBillTemplate(item, monthKey, detail) {
   const data = `data-bill="${escapeAttribute(item.id)}" data-bill-month="${monthKey}"`;
   return `
     <article class="bill-row">
       <div class="bill-copy">
         <strong>${escapeHtml(item.name)}</strong>
-        <small class="${overdue ? "overdue" : ""}">${escapeHtml(detail)}</small>
+        <small>${escapeHtml(detail)}</small>
       </div>
       <strong class="bill-amount">${moneyHtml(item.amount)}</strong>
       <div class="bill-actions">
@@ -780,47 +774,6 @@ function handleBillAction(event) {
   const { bill, billMonth, billAction } = button.dataset;
   if (billAction === "confirm") confirmRecurringAsExpected(bill, billMonth);
   else openRecurringConfirm(bill, billMonth);
-}
-
-// Unpaid bills to act on now, whatever month is being viewed: overdue ones, then those due within a week.
-function getBillsDue(today = toDateInputValue(new Date())) {
-  const [year, month, day] = today.split("-").map(Number);
-  const thisMonth = today.slice(0, 7);
-  const lastMonth = getMonthKey(new Date(year, month - 2, 1));
-  const until = toDateInputValue(new Date(year, month - 1, day + BILLS_DUE_DAYS));
-  const months = [...new Set([thisMonth, until.slice(0, 7)])];
-  // Last month's leftovers only make sense once bills are being confirmed or skipped.
-  const tracksBills =
-    state.transactions.some((item) => item.recurringId && getRecurringPaymentMonth(item) <= lastMonth) ||
-    state.recurringExpenses.some((item) => item.skippedMonths?.some((key) => key <= lastMonth));
-  if (tracksBills) months.unshift(lastMonth);
-  return months
-    .flatMap((monthKey) =>
-      getExpectedRecurringExpenses(monthKey)
-        .filter((item) => monthKey !== lastMonth || !wasRecurringCreatedAfter(item, lastMonth))
-        .map((item) => ({ item, monthKey, dueDate: getRecurringDate(monthKey, item) }))
-    )
-    .filter((bill) => bill.dueDate <= until)
-    .map((bill) => ({ ...bill, overdue: bill.dueDate < today }))
-    .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.item.name.localeCompare(b.item.name));
-}
-
-// Bills added in the app carry their creation time in their id.
-function wasRecurringCreatedAfter(item, monthKey) {
-  const createdAt = /^recurring-(\d{13})$/.exec(item.id)?.[1];
-  return Boolean(createdAt) && getMonthKey(new Date(Number(createdAt))) > monthKey;
-}
-
-function renderBillsDue() {
-  const today = toDateInputValue(new Date());
-  const bills = getBillsDue(today);
-  els.billsDuePanel.classList.toggle("hidden", !bills.length);
-  els.billsDueList.innerHTML = bills
-    .map(({ item, monthKey, dueDate, overdue }) => {
-      const detail = overdue ? `Overdue, was due ${formatShortDate(dueDate)}` : dueDate === today ? "Due today" : `Due ${formatShortDate(dueDate)}`;
-      return unpaidBillTemplate(item, monthKey, detail, overdue);
-    })
-    .join("");
 }
 
 function openRecurringConfirm(itemId, monthKey = currentMonth) {
@@ -1018,10 +971,10 @@ function renderCalendar() {
     const expected = getRecurringExpensesForDate(dateKey, filter).reduce((sum, item) => sum + item.amount, 0);
     dayTotals.push({ day, dateKey, spent, expected });
   }
-  const maxDayTotal = Math.max(0, ...dayTotals.map((item) => item.spent + item.expected));
+  const maxDayTotal = Math.max(0, ...dayTotals.map((item) => item.spent));
 
   for (const { day, dateKey, spent, expected } of dayTotals) {
-    const level = maxDayTotal > 0 && spent + expected > 0 ? Math.max(1, Math.ceil(((spent + expected) / maxDayTotal) * 5)) : 0;
+    const level = maxDayTotal > 0 && spent > 0 ? Math.max(1, Math.ceil((spent / maxDayTotal) * 5)) : 0;
     cells.push(`
       <button class="calendar-cell ${level ? `spend-${level}` : ""} ${dateKey === todayKey ? "today" : ""} ${dateKey === selectedDate && selectedDateDetailsOpen ? "selected" : ""}" type="button" data-date="${dateKey}">
         <strong>${day}</strong>
@@ -1047,13 +1000,13 @@ function renderSelectedDateTransactions() {
   const expectedItems = getRecurringExpensesForDate(selectedDate, filter);
 
   els.selectedDateTitle.textContent = formatDisplayDate(selectedDate);
-  els.selectedDateTotal.innerHTML = moneyHtml(expenseTotal + expectedItems.reduce((sum, item) => sum + item.amount, 0));
+  els.selectedDateTotal.innerHTML = moneyHtml(expenseTotal);
   els.toggleTransactionEdit.textContent = transactionEditMode ? "Done" : "Edit";
   els.toggleTransactionEdit.classList.toggle("hidden", !items.length);
   const expectedMarkup = expectedItems.length
     ? `
       <div class="expected-list">
-        <strong>Expected recurring</strong>
+        <strong>Expected bills, not counted until confirmed</strong>
         ${expectedItems.map((item) => unpaidBillTemplate(item, selectedDate.slice(0, 7), getExpectedBillDetail(item))).join("")}
       </div>
     `
@@ -1136,7 +1089,7 @@ function renderPaymentMethodTotals() {
   els.paymentMethodList.innerHTML = state.creditCards
     .map((card) => {
       const period = getStatementPeriod(currentMonth, card.cutoffDay);
-      const total = getCreditCardTransactions(card.id, currentMonth).reduce((sum, item) => sum + item.amount, 0);
+      const total = sumCardCharges(getCreditCardTransactions(card.id, currentMonth));
       return `
         <button class="payment-method-row highlight" type="button" data-card-detail="${card.id}">
           <span>
@@ -1356,7 +1309,7 @@ function renderCardDetail() {
   if (!card) return;
   const period = getStatementPeriod(currentMonth, card.cutoffDay);
   const transactions = getCreditCardTransactions(card.id, currentMonth);
-  const total = transactions.reduce((sum, item) => sum + item.amount, 0);
+  const total = sumCardCharges(transactions);
   els.cardDetailTitle.textContent = `${card.name} transactions`;
   els.cardCutoffDay.value = card.cutoffDay;
   els.cardDetailPeriod.textContent = `${formatDisplayDate(period.start)} - ${formatDisplayDate(period.end)}`;
@@ -1366,7 +1319,7 @@ function renderCardDetail() {
         .map((item) => {
           const category = findCategory(item.type, item.categoryId);
           const purchaseName = item.note || (item.recurring ? item.name : "") || category?.name || "Purchase";
-          const detail = [category?.name || "Uncategorized", formatDisplayDate(item.date), item.time, item.recurring ? "Recurring" : ""].filter(Boolean).join(" - ");
+          const detail = [category?.name || "Uncategorized", formatDisplayDate(item.date), item.time, item.recurring ? "Expected, not counted yet" : ""].filter(Boolean).join(" - ");
           return `
             <article class="transaction-item ${item.recurring ? "expected-item" : ""}">
               <div>
@@ -1403,9 +1356,8 @@ function renderPerDay(left, caps) {
 function renderBudget() {
   const budget = state.budgets[currentMonth];
   const monthBudgeted = sumBudgetClusters(budget);
-  const monthPaid = getMonthTotals(currentMonth).expense;
+  const monthSpent = getMonthTotals(currentMonth).expense;
   const monthExpected = getRecurringMonthTotal(currentMonth);
-  const monthSpent = monthPaid + monthExpected;
   const monthLeft = monthBudgeted - monthSpent;
   const monthPercent = monthBudgeted > 0 ? Math.round((monthSpent / monthBudgeted) * 100) : monthSpent > 0 ? 100 : 0;
   els.budgetMonthLabel.textContent = `Left to spend in ${monthLong(currentMonth)}`;
@@ -1414,9 +1366,9 @@ function renderBudget() {
   els.budgetMonthProgress.className = `progress-fill ${getBudgetStatusClass(monthPercent)}`;
   els.budgetMonthProgress.style.setProperty("--width", `${Math.min(100, Math.max(0, monthPercent))}%`);
   renderPerDay(monthLeft, monthBudgeted);
-  els.budgetMonthSpent.innerHTML = monthExpected
-    ? `Paid ${moneyHtml(monthPaid)} + expected ${moneyHtml(monthExpected)} of ${moneyHtml(monthBudgeted)}`
-    : `Spent ${moneyHtml(monthSpent)} of ${moneyHtml(monthBudgeted)}`;
+  els.budgetMonthSpent.innerHTML = `Spent ${moneyHtml(monthSpent)} of ${moneyHtml(monthBudgeted)}${
+    monthExpected ? `<br />Bills not yet confirmed ${moneyHtml(monthExpected)}` : ""
+  }`;
   const cluster = getActiveCluster(budget);
   const clusterTotals = getClusterTotals(currentMonth, cluster);
   els.budgetClusterName.textContent = cluster.name;
@@ -1429,7 +1381,7 @@ function renderBudget() {
     .map((categoryId) => {
       const category = findCategory("expense", categoryId);
       const limit = cluster.categories[categoryId] ?? 0;
-      const spent = getCategorySpent(currentMonth, categoryId, cluster.id, { includeRecurring: true });
+      const spent = getCategorySpent(currentMonth, categoryId, cluster.id);
       const remaining = limit - spent;
       const percent = limit > 0 ? Math.round((spent / limit) * 100) : 0;
       const capped = Math.min(100, Math.max(0, percent));
@@ -1502,7 +1454,7 @@ function renderHistory() {
   const monthRows = Array.from({ length: 12 }, (_, index) => {
     const monthKey = `${historyYear}-${String(index + 1).padStart(2, "0")}`;
     const budgeted = state.budgets[monthKey] ? sumBudgetClusters(state.budgets[monthKey]) : 0;
-    const spent = getMonthTotals(monthKey).expense + getRecurringMonthTotal(monthKey);
+    const spent = getMonthTotals(monthKey).expense;
     return {
       monthKey,
       monthName: monthLong(monthKey),
@@ -2358,6 +2310,11 @@ function getCreditCardTransactions(cardId, monthKey) {
   return [...transactions, ...recurring].sort((a, b) => `${b.date}T${b.time || ""}`.localeCompare(`${a.date}T${a.time || ""}`));
 }
 
+// Statement lists include expected bills for reference; only real charges are summed.
+function sumCardCharges(entries) {
+  return entries.filter((item) => !item.recurring).reduce((sum, item) => sum + item.amount, 0);
+}
+
 function getRecurringCreditCardEntries(card, period) {
   const months = new Set([period.start.slice(0, 7), period.end.slice(0, 7)]);
   return [...months].flatMap((monthKey) =>
@@ -2429,18 +2386,15 @@ function clampCutoffDay(value) {
   return Math.min(31, Math.max(1, Number(value) || 1));
 }
 
-function getCategorySpent(monthKey, categoryId, clusterId = "", options = {}) {
-  const transactionTotal = state.transactions
+// Actual expenses only: an expected bill counts once it is confirmed.
+function getCategorySpent(monthKey, categoryId, clusterId = "") {
+  return state.transactions
     .filter((item) => {
       if (item.type !== "expense" || item.categoryId !== categoryId || !item.date.startsWith(monthKey)) return false;
       if (!clusterId) return true;
       return getTransactionClusterId(item) === clusterId;
     })
     .reduce((sum, item) => sum + item.amount, 0);
-  const recurringTotal = options.includeRecurring
-    ? getRecurringExpensesForCategory(clusterId, categoryId, monthKey).reduce((sum, item) => sum + item.amount, 0)
-    : 0;
-  return transactionTotal + recurringTotal;
 }
 
 function getCategoryTransactions(monthKey, categoryId, clusterId = "") {
@@ -2455,7 +2409,7 @@ function getCategoryTransactions(monthKey, categoryId, clusterId = "") {
 
 function getClusterTotals(monthKey, cluster) {
   const budgeted = sumClusterBudget(cluster);
-  const spent = getClusterCategoryIds(cluster).reduce((sum, categoryId) => sum + getCategorySpent(monthKey, categoryId, cluster.id, { includeRecurring: true }), 0);
+  const spent = getClusterCategoryIds(cluster).reduce((sum, categoryId) => sum + getCategorySpent(monthKey, categoryId, cluster.id), 0);
   return { budgeted, spent, remaining: budgeted - spent };
 }
 
@@ -2467,7 +2421,7 @@ function getMonthBudgetDetails(monthKey) {
       getClusterCategoryIds(cluster).map((categoryId) => {
         const category = findCategory("expense", categoryId);
         const limit = cluster.categories[categoryId] ?? 0;
-        const spent = getCategorySpent(monthKey, categoryId, cluster.id, { includeRecurring: true });
+        const spent = getCategorySpent(monthKey, categoryId, cluster.id);
         const difference = limit - spent;
         return {
           name: `${category?.name || "Uncategorized"} (${cluster.name})`,

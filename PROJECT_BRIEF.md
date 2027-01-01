@@ -1,6 +1,6 @@
 # Finance Tracker Project Brief
 
-Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v42. This document describes
+Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v43. This document describes
 the checked-in application, without copying personal records, balances, or secrets.
 
 ## 1. Purpose and Development Commands
@@ -191,9 +191,8 @@ Code-observed limitations, not a full fresh functional audit:
 
 - `normalizePaymentMethods` and `normalizeCreditCards` recreate built-in defaults
   on load, so deleting a default method/card can be undone by a reload.
-- Recurring templates have no start/end month, so History counts unpaid bills in
-  every month, and editing/removing a template changes past projections.
-  Recording a bill through Add double-counts it until it is linked to the bill.
+- Recurring templates have no start/end month, so they are expected in every
+  month viewed. Expected bills are never counted in totals until confirmed.
 - Payment references use names rather than stable IDs; deleting/normalizing
   methods can alter how historical labels are resolved.
 - localStorage is unencrypted, device/browser-specific, and quota-limited;
