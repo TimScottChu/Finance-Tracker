@@ -8,7 +8,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Finance Tracker</title>
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="stylesheet" href="styles.css?v=44" />
+    <link rel="stylesheet" href="styles.css?v=45" />
   </head>
   <body>
     <div class="app-shell">
@@ -74,7 +74,7 @@
             </article>
             <article>
               <div class="metric-heading">
-                <span id="home-left-label">Left to spend</span>
+                <button class="group-switch" id="home-left-label" type="button">Left to spend</button>
               </div>
               <strong id="home-left">PHP 0.00</strong>
             </article>
@@ -161,21 +161,28 @@
               <button type="button" data-type="income">Income</button>
             </div>
 
+            <div class="recent-entries hidden" id="recent-entries">
+              <span class="sr-only" id="recent-entries-label">Recent entries, tap to fill in</span>
+              <div class="recent-entry-list" id="recent-entry-list" role="group" aria-labelledby="recent-entries-label"></div>
+            </div>
+
             <div class="amount-field" data-calculator-target="amount" role="button" tabindex="0" aria-label="Open amount calculator">
               <span id="amount-prefix">-</span>
               <input id="amount" inputmode="none" autocomplete="off" placeholder="0" readonly required />
               <button class="calculator-open" type="button" aria-label="Open calculator">=</button>
             </div>
 
-            <label class="entry-cluster-row" id="entry-cluster-row">
-              <span>Budget group</span>
-              <select id="entry-cluster"></select>
-            </label>
+            <div class="entry-selects">
+              <label class="entry-cluster-row" id="entry-cluster-row">
+                <span>Budget group</span>
+                <select id="entry-cluster"></select>
+              </label>
 
-            <label class="entry-payment-row" id="entry-payment-row">
-              <span>Payment method</span>
-              <select id="entry-payment-method"></select>
-            </label>
+              <label class="entry-payment-row" id="entry-payment-row">
+                <span>Payment method</span>
+                <select id="entry-payment-method"></select>
+              </label>
+            </div>
 
             <div class="chips" id="category-chips"></div>
 
@@ -207,6 +214,11 @@
                 <button class="text-button" id="toggle-category-edit" type="button">Edit categories</button>
               </div>
             </div>
+            <div class="cluster-editor-heading">
+              <button class="calendar-nav" id="budget-cluster-prev" type="button" aria-label="Previous budget group">&lt;</button>
+              <strong id="budget-cluster-name">Personal</strong>
+              <button class="calendar-nav" id="budget-cluster-next" type="button" aria-label="Next budget group">&gt;</button>
+            </div>
             <div class="month-left">
               <div class="budget-detail">
                 <span id="budget-month-label">Left to spend</span>
@@ -219,15 +231,6 @@
               <div class="budget-detail">
                 <span id="budget-month-spent">Spent PHP 0.00 of PHP 0.00</span>
               </div>
-            </div>
-            <div class="cluster-editor-heading">
-              <button class="calendar-nav" id="budget-cluster-prev" type="button" aria-label="Previous budget group">&lt;</button>
-              <strong id="budget-cluster-name">Personal</strong>
-              <button class="calendar-nav" id="budget-cluster-next" type="button" aria-label="Next budget group">&gt;</button>
-            </div>
-            <div class="budget-cluster-summary">
-              <span id="budget-cluster-spent">Spent PHP 0.00</span>
-              <strong id="budget-cluster-remaining">Remaining PHP 0.00</strong>
             </div>
             <div class="budget-actions hidden" id="cluster-actions">
               <button class="small-action-button" id="rename-cluster" type="button">Rename group</button>
@@ -292,7 +295,7 @@
         </section>
 
         <section class="screen" id="settings-screen" aria-labelledby="settings-tab">
-          <p class="app-version">App version v44</p>
+          <p class="app-version">App version v45</p>
           <p class="app-version" id="last-backup">Last backup: never</p>
           <section class="export-grid">
             <button class="export-tile export-wide" id="export-csv" type="button">Export transactions CSV</button>
@@ -480,6 +483,6 @@
       </section>
     </div>
 
-    <script src="app.js?v=44"></script>
+    <script src="app.js?v=45"></script>
   </body>
 </html>

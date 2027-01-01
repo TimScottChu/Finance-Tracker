@@ -35,11 +35,11 @@ CSV exports cover the selected currency and include a Currency column. A JSON ba
 ## Main Features
 
 - Summary dashboard with income, expenses, left to spend, calendar with selected-date transactions, budgets closest to their limit, and recurring totals
-- Quick Add flow for expenses and income
+- Quick Add flow for expenses and income, with recent entries that fill in the form in one tap
 - Budget groups with category budgets
 - Budget bars that show spent progress, remaining amount, and tap-to-view category transactions
 - Calendar view with daily expense totals
-- Calendar view follows the active budget group, and narrows to a tapped Summary category
+- Calendar view covers every budget group
 - Editable transaction details
 - Payment methods: Cash, Credit Card - BPI, Credit Card - Metro, Digital Wallet
 - Credit-card statement view with cutoff day, statement period, manual purchases, and expected recurring card charges
@@ -136,7 +136,7 @@ If you already entered the bill through Add, choose that expense under **Already
 
 Tap the recurring total to show or hide the breakdown. In Edit mode, tap one recurring item first before editing its fields.
 
-Swipe left/right anywhere on the Budget screen to move between budget groups. Summary covers all groups: its calendar shows every group, and **Closest to limit** lists the three categories that have used the most of their budget. Swipe left/right anywhere on the calendar panel to change months.
+Swipe left/right anywhere on the Budget screen to move between budget groups. On Summary, **Left to spend** is for one budget group at a time; tap it to switch to the next group. The rest of Summary covers all groups: its calendar shows every group, and **Closest to limit** lists the three categories that have used the most of their budget. Swipe left/right anywhere on the calendar panel to change months.
 
 ### Track Assets
 

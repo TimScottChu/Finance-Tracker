@@ -1,6 +1,6 @@
 # Finance Tracker Project Brief
 
-Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v44. This document describes
+Source inspection: 2026-10-31 (v36); recurring bills and tests updated for v45. This document describes
 the checked-in application, without copying personal records, balances, or secrets.
 
 ## 1. Purpose and Development Commands
